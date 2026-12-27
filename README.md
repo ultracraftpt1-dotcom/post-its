@@ -15,6 +15,7 @@ Para instalar no telemóvel, abrir no Safari o endereço do GitHub Pages (public
 | Criar | Duplo clique no vazio, ou o botão + |
 | Editar | Duplo clique na nota; Esc termina |
 | Ligar | Puxar de um ponto na borda até outra nota, ou até ao vazio para criar uma já ligada |
+| Juntar ou retirar imagens | Selecionar a nota e tocar no botão da imagem, ou no × da imagem |
 | Mudar a cor ou a forma | Selecionar a nota e escolher por baixo dela |
 | Apagar | Selecionar nota ou linha e Delete |
 | Selecionar várias | Shift + arrastar |

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { BoardView } from './BoardView'
 import { Home } from './Home'
 import { importFolders, type Board, type Folder } from './model'
-import { deleteFolder, loadFolders, onExternalChange, saveBoard, saveFolder } from './storage'
+import { deleteFolder, loadFolders, onExternalChange, saveBoard, saveFolder, saveImages } from './storage'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -80,7 +80,8 @@ export function App({ initial, loadError }: Props) {
 
   const importFile = async (file: File) => {
     try {
-      const imported = importFolders(await file.text())
+      const { folders: imported, images } = importFolders(await file.text())
+      await saveImages(images)
       setFolders((prev) => [...prev, ...imported])
       track(
         (async () => {
@@ -102,9 +103,9 @@ export function App({ initial, loadError }: Props) {
     <>
       {warning && <p className="alert" role="alert">{warning}</p>}
       {open ? (
-        <BoardView key={open.id} folder={open} onChange={changeBoard} />
+        <BoardView key={open.id} folder={open} onChange={changeBoard} onNotice={setNotice} />
       ) : (
-        <Home folders={folders} onSave={save} onRemove={remove} onImport={importFile} />
+        <Home folders={folders} onSave={save} onRemove={remove} onImport={importFile} onNotice={setNotice} />
       )}
     </>
   )

@@ -2,7 +2,8 @@ import { useRef, useState } from 'react'
 import { FolderArt } from './FolderArt'
 import { FolderDialog } from './FolderDialog'
 import { ExportIcon, ImportIcon, MoreIcon, PlusIcon } from './icons'
-import { exportFolders, FOLDER_COLORS, newFolder, type Folder } from './model'
+import { getImage } from './images'
+import { exportFolders, FOLDER_COLORS, imageIds, newFolder, type Folder } from './model'
 import { isTouch } from './touch'
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
   onSave: (folder: Folder) => void
   onRemove: (id: string) => void
   onImport: (file: File) => void
+  onNotice: (message: string) => void
 }
 
 function countLabel(count: number): string {
@@ -18,8 +20,13 @@ function countLabel(count: number): string {
 }
 
 async function exportCopy(folders: Folder[]) {
+  const images: Record<string, string> = {}
+  for (const id of folders.flatMap((f) => imageIds(f.board))) {
+    const data = await getImage(id)
+    if (data) images[id] = data
+  }
   const name = `post-its-${new Date().toLocaleDateString('sv')}.json`
-  const file = new File([exportFolders(folders)], name, { type: 'application/json' })
+  const file = new File([exportFolders(folders, images)], name, { type: 'application/json' })
   // No telemóvel, a folha de partilha deixa guardar em Ficheiros ou enviar.
   if (isTouch() && navigator.canShare?.({ files: [file] })) {
     try {
@@ -36,7 +43,7 @@ async function exportCopy(folders: Folder[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function Home({ folders, onSave, onRemove, onImport }: Props) {
+export function Home({ folders, onSave, onRemove, onImport, onNotice }: Props) {
   const [editing, setEditing] = useState<Folder | null>(null)
   const menu = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -79,7 +86,7 @@ export function Home({ folders, onSave, onRemove, onImport }: Props) {
         <button aria-label="Mais opções" title="Mais opções" popoverTarget="menu"><MoreIcon /></button>
       </div>
       <div id="menu" className="menu" popover="auto" ref={menu} onClick={() => menu.current?.hidePopover()}>
-        <button disabled={!folders.length} onClick={() => void exportCopy(folders)}><ExportIcon /> Exportar cópia de tudo</button>
+        <button disabled={!folders.length} onClick={() => exportCopy(folders).catch(() => onNotice('Não foi possível exportar a cópia.'))}><ExportIcon /> Exportar cópia de tudo</button>
         <button onClick={() => fileInput.current?.click()}><ImportIcon /> Importar cópia</button>
       </div>
       <input

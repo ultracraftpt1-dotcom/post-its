@@ -18,7 +18,7 @@
   --focus: #1f6feb;
 }
 
-/* tint: papel; flap: canto dobrado; pin: pionés; pen: traço e número à mão */
+/* tint: papel; flap: canto dobrado; pin: pionés; pen: contorno a caneta */
 [data-color='orange'] { --tint: #ffe0c7; --flap: #ffc397; --pin: #f0683a; --pen: #a44d10; }
 [data-color='blue']   { --tint: #d5e2ff; --flap: #aec6ff; --pin: #3b6ff0; --pen: #2a4fae; }
 [data-color='purple'] { --tint: #ead8ff; --flap: #d2b0fb; --pin: #7a48ec; --pen: #6b2a9c; }
@@ -149,12 +149,12 @@ a:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
 .react-flow__node-note { cursor: grab; }
 .react-flow__node-note.dragging { cursor: grabbing; }
 .note {
-  position: relative; width: 240px; min-height: 190px; padding: 44px 24px 30px;
+  position: relative; width: 240px; min-height: 172px; padding: 44px 24px 30px;
   transition: rotate .2s ease-out, scale .2s ease-out;
 }
 .note[data-shape='folded'] { padding-bottom: 42px; }
 .note[data-shape='cloud'] { padding: 50px 34px 36px; }
-.note[data-shape='pebble'] { padding: 46px 36px 38px; }
+.note[data-shape='pebble'] { padding: 46px 36px 46px; }
 .dragging .note { scale: 1.03; }
 
 .paper-shape {
@@ -177,11 +177,21 @@ a:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
 .pin-color { fill: var(--pin); }
 .pin-dark { fill: color-mix(in srgb, var(--pin) 78%, #000); }
 
-.note-number, .note-fields { position: relative; }
-.note-number { display: block; font: 25px/1.2 'Handlee', cursive; color: var(--pen); }
+.note-fields, .picture { position: relative; }
 .note-title, .note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .note-title { font: 23px/1.2 'Handlee', cursive; -webkit-text-stroke: .45px currentColor; }
 .note-body { margin-top: 4px; color: #4b4b54; }
+
+/* Imagens */
+.picture { margin-top: 10px; border-radius: 10px; background: var(--flap); box-shadow: 0 0 0 1.5px var(--pen); }
+.note-fields:empty + .picture { margin-top: 0; }
+.picture img { display: block; width: 100%; height: 100%; border-radius: inherit; -webkit-user-drag: none; }
+.picture button {
+  position: absolute; top: 6px; right: 6px; display: grid; place-items: center;
+  width: 28px; height: 28px; border-radius: 50%; background: var(--bar); color: #fff;
+}
+.picture button::before { content: ''; position: absolute; inset: -8px; }
+.picture button svg { width: 14px; height: 14px; }
 
 /* O ::after repete o texto para o campo crescer com ele. */
 .field { display: grid; }
@@ -220,11 +230,11 @@ a:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
   display: flex; align-items: center; padding: 4px 6px; border-radius: 99px;
   background: #fff; box-shadow: 0 0 0 1px rgb(30 30 50 / .06), 0 8px 20px -4px rgb(30 30 50 / .22);
 }
-.swatch, .shape, .trash { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; }
+.swatch, .shape, .tool { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; }
 .swatch::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--pin); }
 .swatch[aria-pressed='true']::before { outline: 2px solid var(--pin); outline-offset: 2px; }
-.shape, .trash { color: var(--ink-soft); }
-.shape:hover { background: #f0f0f3; }
+.shape, .tool { color: var(--ink-soft); }
+.shape:hover, .tool:hover { background: #f0f0f3; }
 .shape[aria-pressed='true'] { color: #fff; background: var(--ink); }
 .divider { width: 1px; height: 18px; margin: 0 6px; background: #dcdce1; }
 .trash:hover { color: #c62828; background: #fdecec; }
@@ -278,8 +288,13 @@ a:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
   .react-flow__handle::before { inset: -14px; }
   .link-remove { width: 44px; height: 44px; }
   .folders li > button { width: 44px; height: 44px; }
-  .note-tools > div { flex-wrap: wrap; justify-content: center; width: 264px; padding: 6px; border-radius: 28px; }
-  .note-tools .swatch, .note-tools .shape, .note-tools .trash { width: 42px; height: 42px; }
+  /* Presa em baixo, por cima da barra principal, para nunca ficar tapada. */
+  .note-tools {
+    position: fixed !important; left: 50%; transform: translateX(-50%) !important;
+    bottom: calc(max(24px, env(safe-area-inset-bottom)) + 72px);
+  }
+  .note-tools > div { flex-wrap: wrap; justify-content: center; width: 280px; padding: 6px; border-radius: 28px; }
+  .note-tools .swatch, .note-tools .shape, .note-tools .tool { width: 42px; height: 42px; }
   .note-tools .swatch::before { width: 24px; height: 24px; }
   .note-tools .swatch + .divider { display: none; }
 }

@@ -5,9 +5,10 @@ import {
 } from '@xyflow/react'
 import { BackIcon, FitIcon, PlusIcon, RedoIcon, UndoIcon } from './icons'
 import { historyReducer, start } from './history'
+import { storeImage } from './images'
 import { LinkEdge, PendingLink } from './LinkEdge'
 import {
-  addLink, addNote, moveNotes, newNote, remove, setLook, setText, type Board, type Folder,
+  addImages, addLink, addNote, moveNotes, newNote, remove, removeImage, setLook, setText, type Board, type Folder,
 } from './model'
 import { NoteActions, NoteNode, type NoteNodeType } from './NoteNode'
 import { PinGradients } from './Pin'
@@ -17,20 +18,23 @@ import { isTouch, openKeyboard } from './touch'
 const nodeTypes = { note: NoteNode }
 const edgeTypes = { link: LinkEdge }
 const WIDTH = 240
-const HEIGHT = 190
+const HEIGHT = 172
 const LINE_GAP = 36
+/** Espaço para o cabeçalho e para as barras de baixo; no telemóvel são duas. */
+const fitPadding = () =>
+  ({ x: '32px', top: '88px', bottom: isTouch() ? '208px' : '150px' }) as const
 
 // O quadro (com histórico) é a fonte de verdade. O React Flow tem a sua cópia,
 // que guarda também o que é passageiro: seleção, medidas e arrasto em curso.
 function toNodes(board: Board, editing: string | null, previous: NoteNodeType[]): NoteNodeType[] {
   const old = new Map(previous.map((n) => [n.id, n]))
-  return board.notes.map((n, i) => ({
+  return board.notes.map((n) => ({
     ...old.get(n.id),
     selected: n.id === editing || old.get(n.id)?.selected,
     id: n.id,
     type: 'note',
     position: { x: n.x, y: n.y },
-    data: { text: n.text, color: n.color, shape: n.shape, number: i + 1, editing: n.id === editing },
+    data: { text: n.text, color: n.color, shape: n.shape, images: n.images, editing: n.id === editing },
     initialWidth: WIDTH,
     initialHeight: HEIGHT,
   }))
@@ -54,9 +58,10 @@ function Paper() {
 interface Props {
   folder: Folder
   onChange: (id: string, board: Board) => void
+  onNotice: (message: string) => void
 }
 
-function BoardCanvas({ folder, onChange }: Props) {
+function BoardCanvas({ folder, onChange, onNotice }: Props) {
   const { id: folderId } = folder
   const [initial] = useState(folder.board)
   const [history, dispatch] = useReducer(historyReducer, initial, start)
@@ -64,6 +69,8 @@ function BoardCanvas({ folder, onChange }: Props) {
   const [editing, setEditing] = useState<string | null>(null)
   const [nodes, setNodes] = useState(() => toNodes(initial, null, []))
   const [edges, setEdges] = useState(() => toEdges(initial, []))
+  const imageInput = useRef<HTMLInputElement>(null)
+  const imageTarget = useRef('')
   const lastSaved = useRef(initial)
   const canvas = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition, fitView, getZoom, setCenter } = useReactFlow()
@@ -108,10 +115,26 @@ function BoardCanvas({ folder, onChange }: Props) {
         dispatch({ type: 'change', change: (b) => setLook(b, id, look) }),
       remove: (id: string) =>
         dispatch({ type: 'change', change: (b) => remove(b, new Set([id]), new Set()) }),
+      pickImages: (id: string) => {
+        imageTarget.current = id
+        imageInput.current?.click()
+      },
+      removeImage: (id: string, imageId: string) =>
+        dispatch({ type: 'change', change: (b) => removeImage(b, id, imageId) }),
       stopEditing: (id: string) => setEditing((current) => (current === id ? null : current)),
     }),
     [],
   )
+
+  const insertImages = async (files: File[]) => {
+    const id = imageTarget.current
+    try {
+      const images = await Promise.all(files.map(storeImage))
+      dispatch({ type: 'change', change: (b) => addImages(b, id, images) })
+    } catch (e) {
+      onNotice(e instanceof Error ? e.message : String(e))
+    }
+  }
 
   const startEditing = (id: string, x: number, y: number) => {
     openKeyboard()
@@ -183,6 +206,18 @@ function BoardCanvas({ folder, onChange }: Props) {
   return (
     <main className="app board">
       <PinGradients />
+      <input
+        ref={imageInput}
+        type="file"
+        accept="image/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])]
+          e.target.value = ''
+          void insertImages(files)
+        }}
+      />
       <header className="board-head">
         <a className="back" href="#" aria-label="Voltar às pastas" title="Voltar às pastas"><BackIcon /></a>
         <h1>{folder.name}</h1>
@@ -232,7 +267,7 @@ function BoardCanvas({ folder, onChange }: Props) {
             minZoom={0.1}
             // Num quadro vazio, o ajuste ficaria à espera da primeira nota e a vista saltava.
             fitView={initial.notes.length > 0}
-            fitViewOptions={{ maxZoom: 1, padding: 0.15 }}
+            fitViewOptions={{ maxZoom: 1, padding: fitPadding() }}
           />
         </NoteActions>
       </div>
@@ -240,7 +275,7 @@ function BoardCanvas({ folder, onChange }: Props) {
         <button aria-label="Anular" title="Anular (Ctrl+Z)" disabled={!history.past.length} onClick={() => dispatch({ type: 'undo' })}><UndoIcon /></button>
         <button aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)" disabled={!history.future.length} onClick={() => dispatch({ type: 'redo' })}><RedoIcon /></button>
         <button className="add" aria-label="Novo post-it" title="Novo post-it" onClick={createInCenter}><PlusIcon /></button>
-        <button aria-label="Ver tudo" title="Ver tudo" disabled={!board.notes.length} onClick={() => fitView({ maxZoom: 1, padding: 0.15, duration: 300 })}><FitIcon /></button>
+        <button aria-label="Ver tudo" title="Ver tudo" disabled={!board.notes.length} onClick={() => fitView({ maxZoom: 1, padding: fitPadding(), duration: 300 })}><FitIcon /></button>
       </div>
     </main>
   )

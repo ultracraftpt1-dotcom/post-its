@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { historyReducer, start } from './history'
 import {
-  addLink, addNote, emptyBoard, moveNotes, exportFolders, importFolders, newFolder, newNote, remove, setText,
+  addImages, addLink, addNote, emptyBoard, moveNotes, exportFolders, importFolders, newFolder, newNote, remove, setText,
 } from './model'
 
 const a = newNote(0, 0)
@@ -51,19 +51,27 @@ describe('ficheiro', () => {
 
   it('exporta e volta a ler as mesmas pastas, com identificadores novos', () => {
     const folder = newFolder('Ideias', 'graphite', linked)
-    const [read] = importFolders(exportFolders([folder]))
+    const { folders: [read] } = importFolders(exportFolders([folder], {}))
     expect(read).toEqual({ ...folder, id: read.id })
     expect(read.id).not.toBe(folder.id)
   })
   it('lê ficheiros de antes das pastas, das cores e das formas', () => {
-    const { color: _c, shape: _s, ...old } = a
-    const [folder] = importFolders(v1({ notes: [old], links: [] }))
+    const { color: _c, shape: _s, images: _i, ...old } = a
+    const { folders: [folder] } = importFolders(v1({ notes: [old], links: [] }))
     expect(folder.board.notes[0]).toEqual({ ...a, color: 'orange', shape: 'cloud' })
+  })
+  it('leva as imagens na cópia', () => {
+    const board = addImages(two, a.id, [{ id: 'i', width: 4, height: 3 }])
+    const images = { i: 'data:image/jpeg;base64,AA' }
+    const read = importFolders(exportFolders([newFolder('Fotos', 'blue', board)], images))
+    expect(read.images).toEqual(images)
+    expect(read.folders[0].board).toEqual(board)
   })
   it('recusa ficheiros inválidos', () => {
     for (const bad of [
       'olá', 'null', '{"notes":[],"links":[]}',
       v1({ notes: [a], links: linked.links }), v1({ notes: [a, a], links: [] }),
+      '{"format":"post-its","version":2,"folders":[],"images":{"i":"http://x"}}',
       '{"format":"post-its","version":2,"folders":[{"name":"x","color":"xadrez"}]}',
     ]) {
       expect(() => importFolders(bad)).toThrow()

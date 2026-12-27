@@ -2,14 +2,15 @@ import { createContext, useContext, useEffect, useRef, useState, type KeyboardEv
 import {
   Handle, NodeToolbar, Position, useConnection, type Node, type NodeProps,
 } from '@xyflow/react'
-import { TrashIcon } from './icons'
-import { COLORS, SHAPES, type Color, type Note, type Shape } from './model'
+import { CloseIcon, ImageIcon, TrashIcon } from './icons'
+import { useImage } from './images'
+import { COLORS, SHAPES, type Color, type Note, type NoteImage, type Shape } from './model'
 import { PaperShape, ShapeIcon } from './PaperShape'
 import { Pin } from './Pin'
 import { isTouch } from './touch'
 
 export type NoteNodeType = Node<
-  { text: string; color: Color; shape: Shape; number: number; editing: boolean },
+  { text: string; color: Color; shape: Shape; images: NoteImage[]; editing: boolean },
   'note'
 >
 
@@ -17,6 +18,8 @@ export const NoteActions = createContext<{
   setText: (id: string, text: string) => void
   setLook: (id: string, look: Partial<Pick<Note, 'color' | 'shape'>>) => void
   remove: (id: string) => void
+  pickImages: (id: string) => void
+  removeImage: (id: string, imageId: string) => void
   stopEditing: (id: string) => void
 }>(null!)
 
@@ -105,10 +108,31 @@ function NoteEditor({ id, text }: { id: string; text: string }) {
   )
 }
 
-export function NoteNode({ id, data, dragging, width, height }: NodeProps<NoteNodeType>) {
-  const { setLook, remove } = useContext(NoteActions)
+function Picture({ image, onRemove }: { image: NoteImage; onRemove?: () => void }) {
+  const data = useImage(image.id)
+  return (
+    <div className="picture" style={{ aspectRatio: `${image.width} / ${image.height}` }}>
+      {data && <img src={data} alt="" draggable={false} />}
+      {onRemove && (
+        <button
+          className="nodrag nopan" aria-label="Retirar imagem" title="Retirar imagem"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation()
+            onRemove()
+          }}
+        >
+          <CloseIcon />
+        </button>
+      )}
+    </div>
+  )
+}
+
+export function NoteNode({ id, data, selected, dragging, width, height }: NodeProps<NoteNodeType>) {
+  const { setLook, remove, pickImages, removeImage } = useContext(NoteActions)
   const connecting = useConnection((c) => c.inProgress)
-  const { text, color, shape, number, editing } = data
+  const { text, color, shape, images, editing } = data
   const hash = hashOf(id)
   const [title, body] = split(text)
 
@@ -121,7 +145,14 @@ export function NoteNode({ id, data, dragging, width, height }: NodeProps<NoteNo
         isVisible={dragging || connecting ? false : editing || undefined}
       >
         {/* Sem isto, clicar numa cor tirava o cursor do texto. */}
-        <div role="toolbar" aria-label="Post-it" onMouseDown={(e) => e.preventDefault()}>
+        <div
+          role="toolbar"
+          aria-label="Post-it"
+          onMouseDown={(e) => e.preventDefault()}
+          // Senão, contava como um toque na nota e abria a escrita.
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
           {COLORS.map((c) => (
             <button
               key={c}
@@ -147,7 +178,10 @@ export function NoteNode({ id, data, dragging, width, height }: NodeProps<NoteNo
             </button>
           ))}
           <span className="divider" />
-          <button className="trash" aria-label="Apagar post-it" title="Apagar" onClick={() => remove(id)}>
+          <button className="tool" aria-label="Adicionar imagem" title="Adicionar imagem" onClick={() => pickImages(id)}>
+            <ImageIcon />
+          </button>
+          <button className="tool trash" aria-label="Apagar post-it" title="Apagar" onClick={() => remove(id)}>
             <TrashIcon />
           </button>
         </div>
@@ -158,18 +192,24 @@ export function NoteNode({ id, data, dragging, width, height }: NodeProps<NoteNo
         data-shape={shape}
         style={{ rotate: editing ? '0deg' : `${tilt(hash)}deg` }}
       >
-        <PaperShape shape={shape} width={width ?? 240} height={height ?? 190} seed={hash} />
+        <PaperShape shape={shape} width={width ?? 240} height={height ?? 172} seed={hash} />
         <Pin />
-        <span className="note-number">{String(number).padStart(2, '0')}</span>
         {editing ? (
           <NoteEditor id={id} text={text} />
         ) : (
           <div className="note-fields">
             {title && <div className="note-title">{title}</div>}
             {body && <div className="note-body">{body}</div>}
-            {!text && <div className="note-body">{isTouch() ? 'Toca para escrever' : 'Duplo clique para escrever'}</div>}
+            {!text && !images.length && <div className="note-body">{isTouch() ? 'Toca para escrever' : 'Duplo clique para escrever'}</div>}
           </div>
         )}
+        {images.map((image) => (
+          <Picture
+            key={image.id}
+            image={image}
+            onRemove={selected ? () => removeImage(id, image.id) : undefined}
+          />
+        ))}
         {sides.map((side) => (
           <Handle key={side} id={side} type="source" position={side} />
         ))}

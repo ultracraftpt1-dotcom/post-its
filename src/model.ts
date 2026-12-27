@@ -4,11 +4,19 @@ export type Color = (typeof COLORS)[number]
 export const SHAPES = ['cloud', 'folded', 'pebble', 'torn'] as const
 export type Shape = (typeof SHAPES)[number]
 
+/** Referência a uma imagem; o conteúdo é guardado à parte. */
+export interface NoteImage {
+  id: string
+  width: number
+  height: number
+}
+
 export interface Note {
   id: string
   color: Color
   shape: Shape
   text: string
+  images: NoteImage[]
   x: number
   y: number
   createdAt: number
@@ -52,7 +60,7 @@ export const lookFor = (index: number) => ({
 
 export function newNote(x: number, y: number, index = 0): Note {
   const now = Date.now()
-  return { id: crypto.randomUUID(), ...lookFor(index), text: '', x, y, createdAt: now, updatedAt: now }
+  return { id: crypto.randomUUID(), ...lookFor(index), text: '', images: [], x, y, createdAt: now, updatedAt: now }
 }
 
 // As operações devolvem o mesmo objeto quando nada muda,
@@ -79,6 +87,25 @@ export function setLook(
   if (next.color === note.color && next.shape === note.shape) return board
   return { ...board, notes: board.notes.map((n) => (n.id === id ? next : n)) }
 }
+
+export function addImages(board: Board, id: string, images: NoteImage[]): Board {
+  if (!images.length || !board.notes.some((n) => n.id === id)) return board
+  return {
+    ...board,
+    notes: board.notes.map((n) => (n.id === id ? { ...n, images: [...n.images, ...images] } : n)),
+  }
+}
+
+export function removeImage(board: Board, id: string, imageId: string): Board {
+  return {
+    ...board,
+    notes: board.notes.map((n) =>
+      n.id === id ? { ...n, images: n.images.filter((i) => i.id !== imageId) } : n,
+    ),
+  }
+}
+
+export const imageIds = (board: Board) => board.notes.flatMap((n) => n.images.map((i) => i.id))
 
 export function moveNotes(board: Board, positions: Map<string, { x: number; y: number }>): Board {
   let changed = false
@@ -114,8 +141,10 @@ const damaged = () => new Error('O ficheiro está danificado.')
 export function readBoard(data: any): Board {
   const str = (v: unknown) => typeof v === 'string'
   const num = (v: unknown) => Number.isFinite(v)
+  const validImage = (i: any) => i && str(i.id) && num(i.width) && num(i.height)
   const validNote = (n: any) =>
-    n && str(n.id) && str(n.text) && num(n.x) && num(n.y) && num(n.createdAt) && num(n.updatedAt)
+    n && (n.images === undefined || (Array.isArray(n.images) && n.images.every(validImage))) &&
+    str(n.id) && str(n.text) && num(n.x) && num(n.y) && num(n.createdAt) && num(n.updatedAt)
   const validLink = (l: any) => l && str(l.id) && str(l.a) && str(l.b)
 
   const notes = data?.notes
@@ -135,9 +164,10 @@ export function readBoard(data: any): Board {
     throw damaged()
   }
   return {
-    // As notas gravadas antes de haver cores e formas recebem as suas.
+    // As notas antigas podem não ter cor, forma ou imagens.
     notes: notes.map((n: Note, i: number) => ({
       ...n,
+      images: n.images ?? [],
       color: COLORS.includes(n.color) ? n.color : lookFor(i).color,
       shape: SHAPES.includes(n.shape) ? n.shape : lookFor(i).shape,
     })),
@@ -149,13 +179,16 @@ export function newFolder(name: string, color: FolderColor, board = emptyBoard):
   return { id: crypto.randomUUID(), name, color, board }
 }
 
-export function exportFolders(folders: Folder[]): string {
+/** Conteúdo das imagens (data URL), por identificador. */
+export type ImageData = Record<string, string>
+
+export function exportFolders(folders: Folder[], images: ImageData): string {
   const data = folders.map(({ name, color, board }) => ({ name, color, ...board }))
-  return JSON.stringify({ format: FORMAT, version: 2, folders: data }, null, 2)
+  return JSON.stringify({ format: FORMAT, version: 2, folders: data, images })
 }
 
 /** Lê uma cópia exportada, como pastas novas. Lança um erro se não for válida. */
-export function importFolders(json: string): Folder[] {
+export function importFolders(json: string): { folders: Folder[]; images: ImageData } {
   let data
   try {
     data = JSON.parse(json)
@@ -164,11 +197,17 @@ export function importFolders(json: string): Folder[] {
   }
   if (data?.format !== FORMAT) throw new Error('O ficheiro não foi exportado por esta app.')
   // A versão 1 é de antes das pastas: um só quadro.
-  if (data.version === 1) return [newFolder('Importada', 'blue', readBoard(data))]
+  if (data.version === 1) {
+    return { folders: [newFolder('Importada', 'blue', readBoard(data))], images: {} }
+  }
   if (data.version !== 2) throw new Error('Versão do ficheiro não suportada.')
   if (!Array.isArray(data.folders)) throw damaged()
-  return data.folders.map((f: any) => {
+  const images: ImageData = data.images ?? {}
+  const validData = (d: unknown) => typeof d === 'string' && d.startsWith('data:image/')
+  if (typeof images !== 'object' || !Object.values(images).every(validData)) throw damaged()
+  const folders = data.folders.map((f: any) => {
     if (typeof f?.name !== 'string' || !FOLDER_COLORS.includes(f.color)) throw damaged()
     return newFolder(f.name, f.color, readBoard(f))
   })
+  return { folders, images }
 }

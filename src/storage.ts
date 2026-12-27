@@ -1,10 +1,15 @@
-import { createStore, del, get, set, update } from 'idb-keyval'
-import { emptyBoard, newFolder, readBoard, type Board, type Folder, type FolderInfo } from './model'
+import { createStore, del, delMany, get, keys, set, setMany, update } from 'idb-keyval'
+import {
+  emptyBoard, imageIds, newFolder, readBoard, type Board, type Folder, type FolderInfo,
+  type ImageData,
+} from './model'
 
 // Único sítio que sabe onde os dados ficam guardados. A lista de pastas e cada
 // quadro têm a sua chave, para dois separadores não gravarem por cima um do outro.
 const FOLDERS = 'folders'
 const boardKey = (id: string) => `board:${id}`
+// As imagens ficam à parte, para não serem regravadas a cada letra que se escreve.
+const IMAGE = 'image:'
 /** Quadro único de antes de haver pastas. Fica guardado, por segurança. */
 const OLD_BOARD = 'board'
 
@@ -45,6 +50,30 @@ export async function saveBoard(id: string, board: Board): Promise<void> {
   if (!readable) return
   await set(boardKey(id), board, db())
   announce({ type: 'board', id, board })
+}
+
+export async function loadImage(id: string): Promise<string | undefined> {
+  return get<string>(IMAGE + id, db())
+}
+
+export async function saveImage(id: string, data: string): Promise<void> {
+  if (readable) await set(IMAGE + id, data, db())
+}
+
+export async function saveImages(images: ImageData): Promise<void> {
+  if (!readable) return
+  await setMany(Object.entries(images).map(([id, data]) => [IMAGE + id, data]), db())
+}
+
+/**
+ * Apaga as imagens que já nenhuma nota usa. Só corre ao abrir a app, porque
+ * até lá ainda se pode anular e a imagem tem de voltar.
+ */
+export async function cleanImages(folders: Folder[]): Promise<void> {
+  if (!readable) return
+  const used = new Set(folders.flatMap((f) => imageIds(f.board)).map((id) => IMAGE + id))
+  const stored = await keys<string>(db())
+  await delMany(stored.filter((k) => k.startsWith(IMAGE) && !used.has(k)), db())
 }
 
 async function updateFolders(change: (infos: FolderInfo[]) => FolderInfo[]): Promise<void> {

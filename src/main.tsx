@@ -3,12 +3,15 @@ import { createRoot } from 'react-dom/client'
 import '@xyflow/react/dist/style.css'
 import './style.css'
 import { App } from './App'
-import { loadFolders } from './storage'
+import { cleanImages, loadFolders } from './storage'
 
 const root = createRoot(document.getElementById('root')!)
 
 loadFolders().then(
-  (folders) => root.render(<StrictMode><App initial={folders} /></StrictMode>),
+  (folders) => {
+    void cleanImages(folders).catch(() => {})
+    root.render(<StrictMode><App initial={folders} /></StrictMode>)
+  },
   (e) =>
     root.render(
       <StrictMode>

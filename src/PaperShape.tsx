@@ -91,12 +91,26 @@ function cloud(w: number, h: number, seed: number): string {
 /** Forma arredondada e um pouco torta, como um seixo. */
 function pebble(w: number, h: number, seed: number): string {
   const phase = jitter(seed, 1) * Math.PI
-  const points = Array.from({ length: 20 }, (_, i): Point => {
+  // Só as pontas são redondas; numa nota alta, os lados esticam a direito.
+  const cap = Math.min(h, 190)
+  const stretch = (h - cap) / 2
+  const sidePoints = Math.ceil(stretch / 15)
+  const points: Point[] = []
+  for (let i = 0; i < 20; i++) {
     const t = (i / 20) * Math.PI * 2
     const wobble = 1 - 0.022 * (1 + Math.sin(2 * t + phase)) - 0.012 * (1 + Math.sin(3 * t - phase))
     const axis = (v: number) => Math.sign(v) * Math.abs(v) ** 0.56 * wobble
-    return [w / 2 + (w / 2 - 1) * axis(Math.cos(t)), h / 2 + (h / 2 - 1) * axis(Math.sin(t))]
-  })
+    const x = w / 2 + (w / 2 - 1) * axis(Math.cos(t))
+    if (i % 10 === 0) {
+      // Lado direito de cima para baixo, esquerdo de baixo para cima.
+      const down = i === 0 ? 1 : -1
+      for (let k = -sidePoints; k <= sidePoints; k++) {
+        points.push([x, h / 2 + (down * k * stretch) / (sidePoints || 1)])
+      }
+    } else {
+      points.push([x, h / 2 + (i < 10 ? stretch : -stretch) + (cap / 2 - 1) * axis(Math.sin(t))])
+    }
+  }
   return smooth(points)
 }
 
