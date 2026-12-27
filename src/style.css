@@ -1,0 +1,294 @@
+@font-face {
+  font-family: 'Inter Variable';
+  font-weight: 100 900;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Handlee';
+  src: url('@fontsource/handlee/files/handlee-latin-400-normal.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light;
+  --ground: #f3f3f4;
+  --rule: #e3e3e6;
+  --ink: #1b1b1f;
+  --ink-soft: #5f5f68;
+  --bar: #2a2a2c;
+  --focus: #1f6feb;
+}
+
+/* tint: papel; flap: canto dobrado; pin: pionés; pen: traço e número à mão */
+[data-color='orange'] { --tint: #ffe0c7; --flap: #ffc397; --pin: #f0683a; --pen: #a44d10; }
+[data-color='blue']   { --tint: #d5e2ff; --flap: #aec6ff; --pin: #3b6ff0; --pen: #2a4fae; }
+[data-color='purple'] { --tint: #ead8ff; --flap: #d2b0fb; --pin: #7a48ec; --pen: #6b2a9c; }
+[data-color='yellow'] { --tint: #ffedae; --flap: #fbd766; --pin: #f2b90c; --pen: #7d5b00; }
+[data-color='pink']   { --tint: #ffd6ea; --flap: #fdb0d5; --pin: #ec4899; --pen: #a51f61; }
+[data-color='green']  { --tint: #d0f2d8; --flap: #a3e0b1; --pin: #2fb457; --pen: #1b6e36; }
+
+[data-folder='pink']     { --folder: #f878ac; --line: #e3bfd0; }
+[data-folder='graphite'] { --folder: #2c292b; --line: #c9c6c8; }
+[data-folder='blue']     { --folder: #4f8dfb; --line: #bccdea; }
+[data-folder='purple']   { --folder: #9a6cf5; --line: #cdc0e6; }
+[data-folder='green']    { --folder: #43c26c; --line: #b9dcc4; }
+[data-folder='yellow']   { --folder: #f8c22c; --line: #e8d9a8; }
+[data-folder='orange']   { --folder: #fb8a4c; --line: #ecccb9; }
+
+* { box-sizing: border-box; }
+html, body, #root, .app { height: 100%; margin: 0; }
+[hidden] { display: none; }
+body {
+  font: 14px/1.45 -apple-system, 'Inter Variable', system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.defs { position: absolute; }
+
+/* Quadro */
+.app { position: fixed; inset: 0; height: auto; overflow: hidden; }
+.canvas { position: relative; height: 100%; }
+.paper {
+  position: absolute; inset: 0;
+  background-image: linear-gradient(var(--rule) 1px, transparent 1px);
+}
+.react-flow { --xy-background-color: transparent; background: transparent; }
+.react-flow__attribution { background: transparent; }
+.hint {
+  position: absolute; top: 42%; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 48px);
+  margin: 0; padding: 8px 16px; background: var(--ground); z-index: 1; pointer-events: none;
+  text-align: center; text-wrap: balance; font-size: 17px; color: var(--ink-soft);
+}
+
+/* Cabeçalho do quadro */
+.board { animation: enter .22s ease-out; }
+@keyframes enter { from { opacity: 0; } }
+.board-head { position: absolute; top: calc(env(safe-area-inset-top) + 20px); left: 20px; right: 20px; z-index: 5; display: flex; align-items: center; gap: 12px; pointer-events: none; }
+.board-head h1 {
+  margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.02em;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  background: var(--ground); padding: 4px 8px; border-radius: 8px;
+}
+.back {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%;
+  background: var(--bar); color: #fff; pointer-events: auto; box-shadow: 0 6px 16px -4px rgb(0 0 0 / .35);
+}
+.back:hover { background: #3d3d40; }
+
+/* Pastas */
+a:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.home { min-height: 100%; padding: calc(env(safe-area-inset-top) + 56px) clamp(20px, 5vw, 72px) 140px; }
+.home h1 { margin: 0 0 32px; font-size: 34px; line-height: 1.15; font-weight: 700; letter-spacing: -.03em; }
+.folders {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 38vw), 1fr)); gap: 40px 32px;
+  margin: 0; padding: 0; list-style: none;
+}
+.folders li { position: relative; min-width: 0; max-width: 300px; }
+.folders a { display: block; color: inherit; text-decoration: none; border-radius: 20px; }
+.folders li > button {
+  position: absolute; right: 0; bottom: 2px; display: grid; place-items: center;
+  width: 40px; height: 40px; border-radius: 50%; color: var(--ink-soft);
+}
+.folders li > button:hover { background: #e4e4e8; color: var(--ink); }
+.folder-name, .folder-count { display: block; padding: 0 44px 0 6px; }
+.folder-name {
+  margin-top: 8px; font-size: 17px; font-weight: 600; letter-spacing: -.01em;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.folder-count { color: var(--ink-soft); }
+
+.folder-art {
+  display: block; width: 100%; height: auto; overflow: visible;
+  filter: drop-shadow(0 10px 12px color-mix(in srgb, var(--folder) 26%, transparent));
+}
+.folder-back { fill: var(--folder); }
+.folder-glass { fill: color-mix(in srgb, var(--folder) 38%, transparent); }
+.sheet { transition: translate .25s ease-out; }
+.sheet-paper { fill: #f7f6f7; stroke: #fff; stroke-width: 4; }
+.sheet-line { fill: var(--line); }
+@media (hover: hover) { .folders a:hover .sheet { translate: 0 -24px; } }
+.folders a:focus-visible .sheet { translate: 0 -24px; }
+
+.no-folders { max-width: 360px; margin: 8vh auto 0; text-align: center; }
+.no-folders .folder-art { width: 260px; margin: 0 auto 28px; }
+.no-folders p { margin: 0 0 24px; font-size: 16px; color: var(--ink-soft); text-wrap: balance; }
+
+.primary, .secondary { min-height: 44px; padding: 0 20px; border-radius: 99px; font-weight: 600; white-space: nowrap; }
+.primary { background: var(--bar); color: #fff; }
+.primary:hover { background: #3d3d40; }
+.primary.danger { background: #c62828; }
+.primary.danger:hover { background: #a61f1f; }
+.secondary:hover { background: #f0f0f3; }
+.secondary.delete { margin-right: auto; color: #b3261e; }
+
+.dialog {
+  width: min(400px, calc(100% - 32px)); padding: 0; border: 0; border-radius: 28px;
+  background: #fff; color: inherit; box-shadow: 0 30px 70px -20px rgb(20 20 40 / .45);
+}
+.dialog::backdrop { background: rgb(40 40 50 / .35); }
+.dialog-body { padding: 28px 24px 20px; }
+.dialog h2 { margin: 0 0 8px; font-size: 20px; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.dialog p { margin: 0; color: var(--ink-soft); }
+.dialog .folder-art { width: 170px; margin: 0 auto 24px; }
+.name-input {
+  width: 100%; height: 48px; padding: 0 16px; border: 0; border-radius: 14px;
+  background: #f0f0f3; font: inherit; font-size: 17px; color: inherit; text-align: center;
+}
+.name-input::placeholder { color: #6d6d76; }
+.name-input:focus-visible { outline: 2px solid var(--focus); }
+.folder-colors { display: flex; justify-content: center; gap: 6px; margin: 16px 0 24px; }
+.folder-colors .swatch { --pin: var(--folder); width: 40px; height: 40px; }
+.folder-colors .swatch::before { width: 24px; height: 24px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 20px; }
+
+/* Post-it */
+.react-flow__node-note { cursor: grab; }
+.react-flow__node-note.dragging { cursor: grabbing; }
+.note {
+  position: relative; width: 240px; min-height: 190px; padding: 44px 24px 30px;
+  transition: rotate .2s ease-out, scale .2s ease-out;
+}
+.note[data-shape='folded'] { padding-bottom: 42px; }
+.note[data-shape='cloud'] { padding: 50px 34px 36px; }
+.note[data-shape='pebble'] { padding: 46px 36px 38px; }
+.dragging .note { scale: 1.03; }
+
+.paper-shape {
+  position: absolute; inset: 0; overflow: visible; pointer-events: none;
+  filter: drop-shadow(0 9px 9px rgb(30 30 50 / .16)); transition: filter .2s ease-out;
+}
+.dragging .paper-shape { filter: drop-shadow(0 20px 16px rgb(30 30 50 / .22)); }
+.paper-fill { fill: var(--tint); }
+.ink, .ink-again, .flap { fill: none; stroke: var(--pen); stroke-width: 1.8; stroke-linejoin: round; }
+.ink-again { stroke-width: 1.2; opacity: .4; }
+.flap { fill: var(--flap); }
+.react-flow__node.selected .ink, .note.connecting:hover .ink { stroke-width: 3.5; }
+.react-flow__node:focus-visible { outline: none; }
+.react-flow__node:focus-visible .ink { stroke: var(--focus); stroke-width: 3.5; }
+
+.pin {
+  position: absolute; top: -8px; left: 50%; translate: -50% 0; overflow: visible; pointer-events: none;
+  filter: drop-shadow(0 7px 6px color-mix(in srgb, var(--pin) 50%, transparent));
+}
+.pin-color { fill: var(--pin); }
+.pin-dark { fill: color-mix(in srgb, var(--pin) 78%, #000); }
+
+.note-number, .note-fields { position: relative; }
+.note-number { display: block; font: 25px/1.2 'Handlee', cursive; color: var(--pen); }
+.note-title, .note-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-title { font: 23px/1.2 'Handlee', cursive; -webkit-text-stroke: .45px currentColor; }
+.note-body { margin-top: 4px; color: #4b4b54; }
+
+/* O ::after repete o texto para o campo crescer com ele. */
+.field { display: grid; }
+.field::after { content: attr(data-value) ' '; visibility: hidden; }
+.field::after, .field textarea { grid-area: 1 / 1; min-width: 0; }
+.field textarea {
+  width: 100%; height: 100%; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden;
+  background: none; font: inherit; letter-spacing: inherit; color: inherit; overflow-wrap: anywhere;
+}
+.field textarea::placeholder { color: #4b4b54; opacity: .75; }
+
+/* Pontos de ligação: aparecem ao passar por cima */
+.react-flow__handle {
+  width: 14px; height: 14px; background: var(--pin); border: 3px solid #fff;
+  box-shadow: 0 1px 4px rgb(30 30 50 / .35); opacity: 0; transition: opacity .15s;
+}
+.react-flow__handle::before { content: ''; position: absolute; inset: -10px; border-radius: 50%; }
+.react-flow__node:hover .react-flow__handle,
+.react-flow__node.selected .react-flow__handle { opacity: 1; }
+
+/* Ligações */
+.react-flow__edge-path, .react-flow__connection-path {
+  stroke: #9a9aa3; stroke-width: 1.5; stroke-dasharray: 6 6; stroke-linecap: round;
+}
+.react-flow__edge:hover .react-flow__edge-path { stroke: var(--ink-soft); }
+.react-flow__edge.selected .react-flow__edge-path, .react-flow__edge:focus-visible .react-flow__edge-path,
+.react-flow__connection-path { stroke: var(--ink); stroke-width: 2; }
+.link-remove {
+  position: absolute; pointer-events: all; display: grid; place-items: center;
+  width: 28px; height: 28px; border-radius: 50%; background: var(--bar); color: #fff;
+}
+.link-remove svg { width: 14px; height: 14px; }
+
+/* Cores e apagar, junto ao post-it selecionado */
+.note-tools > div {
+  display: flex; align-items: center; padding: 4px 6px; border-radius: 99px;
+  background: #fff; box-shadow: 0 0 0 1px rgb(30 30 50 / .06), 0 8px 20px -4px rgb(30 30 50 / .22);
+}
+.swatch, .shape, .trash { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; }
+.swatch::before { content: ''; width: 18px; height: 18px; border-radius: 50%; background: var(--pin); }
+.swatch[aria-pressed='true']::before { outline: 2px solid var(--pin); outline-offset: 2px; }
+.shape, .trash { color: var(--ink-soft); }
+.shape:hover { background: #f0f0f3; }
+.shape[aria-pressed='true'] { color: #fff; background: var(--ink); }
+.divider { width: 1px; height: 18px; margin: 0 6px; background: #dcdce1; }
+.trash:hover { color: #c62828; background: #fdecec; }
+
+/* Barra principal */
+.bar {
+  position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); translate: -50% 0; z-index: 5;
+  display: flex; align-items: center; gap: 4px; padding: 8px; border-radius: 99px;
+  background: var(--bar); color: #fff; box-shadow: 0 12px 28px -6px rgb(0 0 0 / .4);
+}
+.bar button {
+  display: grid; place-items: center; width: 44px; height: 44px; border-radius: 99px;
+  transition: background .15s;
+}
+.bar button:hover:not(:disabled) { background: rgb(255 255 255 / .12); }
+.bar button:disabled { opacity: .35; cursor: default; }
+.bar button:focus-visible { outline-color: #fff; outline-offset: -3px; }
+.bar .add { width: 64px; margin: 0 4px; background: #fff; color: var(--ink); }
+.bar .add:hover:not(:disabled) { background: #e4e4e8; }
+.bar .add:focus-visible { outline-color: var(--focus); }
+
+.menu {
+  position: fixed; inset: auto auto calc(max(24px, env(safe-area-inset-bottom)) + 72px) 50%;
+  margin: 0; padding: 6px; border: 0; border-radius: 18px;
+  background: var(--bar); color: #fff; box-shadow: 0 12px 28px -6px rgb(0 0 0 / .4);
+}
+.menu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 16px 11px 12px;
+  border-radius: 12px; white-space: nowrap;
+}
+.menu button:disabled { opacity: .4; cursor: default; }
+.menu button:hover:not(:disabled) { background: rgb(255 255 255 / .12); }
+.menu button:focus-visible { outline-color: #fff; outline-offset: -2px; }
+
+.alert {
+  position: fixed; top: calc(env(safe-area-inset-top) + 16px); left: 50%; translate: -50% 0; z-index: 6; margin: 0;
+  width: max-content; max-width: min(520px, calc(100% - 32px)); padding: 12px 18px;
+  border-radius: 16px; background: #fff; color: #a61b1b;
+  box-shadow: 0 0 0 1px rgb(166 27 27 / .2), 0 10px 24px -6px rgb(30 30 50 / .25);
+}
+
+/* Ecrãs táteis */
+.keyboard-primer { position: fixed; top: 0; left: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; pointer-events: none; }
+@media (pointer: coarse) {
+  .note, .folders a { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .note textarea { -webkit-user-select: text; user-select: text; }
+  /* Abaixo de 16px, o iPhone amplia a página ao escrever. */
+  .note-body { font-size: 16px; line-height: 1.35; }
+  .react-flow__node:not(.selected) .react-flow__handle { opacity: 0; pointer-events: none; }
+  .react-flow__handle { width: 18px; height: 18px; }
+  .react-flow__handle::before { inset: -14px; }
+  .link-remove { width: 44px; height: 44px; }
+  .folders li > button { width: 44px; height: 44px; }
+  .note-tools > div { flex-wrap: wrap; justify-content: center; width: 264px; padding: 6px; border-radius: 28px; }
+  .note-tools .swatch, .note-tools .shape, .note-tools .trash { width: 42px; height: 42px; }
+  .note-tools .swatch::before { width: 24px; height: 24px; }
+  .note-tools .swatch + .divider { display: none; }
+}
+@media (max-width: 480px) {
+  .folders { gap: 28px 20px; }
+  .folder-name, .folder-count { padding-right: 36px; }
+  .folders li > button { right: -8px; }
+  /* Em cima, para o teclado não o tapar. */
+  .dialog { margin-top: calc(env(safe-area-inset-top) + 20px); }
+}
+
+@media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; animation: none !important; } }
