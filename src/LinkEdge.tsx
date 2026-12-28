@@ -1,10 +1,17 @@
 import {
-  BaseEdge, EdgeLabelRenderer, useInternalNode, useReactFlow, type ConnectionLineComponentProps,
+  BaseEdge,
+  EdgeLabelRenderer,
+  useInternalNode,
+  useReactFlow,
+  type ConnectionLineComponentProps,
   type EdgeProps,
 } from '@xyflow/react'
 import { CloseIcon } from './icons'
 
-interface Point { x: number; y: number }
+interface Point {
+  x: number
+  y: number
+}
 
 /** Arco suave, sempre curvado para cima; fica reto quando a linha é vertical. */
 function arc(a: Point, b: Point) {
@@ -37,15 +44,19 @@ export function LinkEdge({ id, source, target, selected }: EdgeProps) {
       <BaseEdge id={id} path={path} interactionWidth={24} />
       {selected && (
         <EdgeLabelRenderer>
-          <button
-            className="link-remove nodrag nopan"
+          <div
+            className="link-remove-at nodrag nopan"
             style={{ transform: `translate(-50%, -50%) translate(${middle.x}px, ${middle.y}px)` }}
-            aria-label="Apagar ligação"
-            title="Apagar ligação"
-            onClick={() => void deleteElements({ edges: [{ id }] })}
           >
-            <CloseIcon />
-          </button>
+            <button
+              className="link-remove"
+              aria-label="Apagar ligação"
+              title="Apagar ligação"
+              onClick={() => void deleteElements({ edges: [{ id }] })}
+            >
+              <CloseIcon />
+            </button>
+          </div>
         </EdgeLabelRenderer>
       )}
     </>

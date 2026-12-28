@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { FolderArt } from './FolderArt'
 import { FolderDialog } from './FolderDialog'
 import { ExportIcon, ImportIcon, MoreIcon, PlusIcon } from './icons'
@@ -43,8 +43,15 @@ async function exportCopy(folders: Folder[]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+// As pastas só entram uma a uma ao abrir a app, não sempre que se volta atrás.
+let introduced = false
+
 export function Home({ folders, onSave, onRemove, onImport, onNotice }: Props) {
   const [editing, setEditing] = useState<Folder | null>(null)
+  const [intro] = useState(!introduced)
+  useEffect(() => {
+    introduced = true
+  }, [])
   const menu = useRef<HTMLDivElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const isNew = !folders.some((f) => f.id === editing?.id)
@@ -55,9 +62,9 @@ export function Home({ folders, onSave, onRemove, onImport, onNotice }: Props) {
     <main className="home">
       <h1>Pastas</h1>
       {folders.length ? (
-        <ul className="folders">
-          {folders.map((folder) => (
-            <li key={folder.id}>
+        <ul className={`folders${intro ? ' intro' : ''}`}>
+          {folders.map((folder, i) => (
+            <li key={folder.id} style={{ '--i': i, '--vt': `f-${folder.id}` } as CSSProperties}>
               <a href={`#${folder.id}`}>
                 <FolderArt color={folder.color} count={folder.board.notes.length} />
                 <span className="folder-name">{folder.name}</span>

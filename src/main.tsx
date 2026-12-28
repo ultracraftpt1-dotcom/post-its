@@ -5,6 +5,9 @@ import './style.css'
 import { App } from './App'
 import { cleanImages, loadFolders } from './storage'
 
+// Sem isto, o Safari do iPhone não aplica :active aos toques.
+document.addEventListener('touchstart', () => {}, { passive: true })
+
 const root = createRoot(document.getElementById('root')!)
 
 loadFolders().then(

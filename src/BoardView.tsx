@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import {
   ConnectionMode, ReactFlow, ReactFlowProvider, useReactFlow, useViewport,
   type Edge, type OnConnectEnd, type OnNodesChange,
@@ -71,9 +71,19 @@ function BoardCanvas({ folder, onChange, onNotice }: Props) {
   const [edges, setEdges] = useState(() => toEdges(initial, []))
   const imageInput = useRef<HTMLInputElement>(null)
   const imageTarget = useRef('')
+  // Só há animações de entrada e saída com o quadro já aberto.
+  const animated = useRef(false)
   const lastSaved = useRef(initial)
   const canvas = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition, fitView, getZoom, setCenter } = useReactFlow()
+
+  useLayoutEffect(() => {
+    const timer = setTimeout(() => (animated.current = true), 400)
+    return () => {
+      clearTimeout(timer)
+      animated.current = false
+    }
+  }, [])
 
   useEffect(() => setNodes((prev) => toNodes(board, editing, prev)), [board, editing])
   useEffect(() => setEdges((prev) => toEdges(board, prev)), [board])
@@ -109,6 +119,7 @@ function BoardCanvas({ folder, onChange, onNotice }: Props) {
 
   const actions = useMemo(
     () => ({
+      animated,
       setText: (id: string, text: string) =>
         dispatch({ type: 'change', change: (b) => setText(b, id, text), key: `text:${id}` }),
       setLook: (id: string, look: Parameters<typeof setLook>[2]) =>
@@ -142,7 +153,7 @@ function BoardCanvas({ folder, onChange, onNotice }: Props) {
       // Põe a nota na parte de cima do ecrã, que o teclado não tapa.
       const zoom = Math.max(getZoom(), 1)
       const height = canvas.current!.clientHeight
-      void setCenter(x + WIDTH / 2, y + HEIGHT / 2 + (height * 0.2) / zoom, { zoom })
+      void setCenter(x + WIDTH / 2, y + HEIGHT / 2 + (height * 0.2) / zoom, { zoom, duration: 380 })
     }
     setEditing(id)
   }
@@ -275,7 +286,7 @@ function BoardCanvas({ folder, onChange, onNotice }: Props) {
         <button aria-label="Anular" title="Anular (Ctrl+Z)" disabled={!history.past.length} onClick={() => dispatch({ type: 'undo' })}><UndoIcon /></button>
         <button aria-label="Refazer" title="Refazer (Ctrl+Shift+Z)" disabled={!history.future.length} onClick={() => dispatch({ type: 'redo' })}><RedoIcon /></button>
         <button className="add" aria-label="Novo post-it" title="Novo post-it" onClick={createInCenter}><PlusIcon /></button>
-        <button aria-label="Ver tudo" title="Ver tudo" disabled={!board.notes.length} onClick={() => fitView({ maxZoom: 1, padding: fitPadding(), duration: 300 })}><FitIcon /></button>
+        <button aria-label="Ver tudo" title="Ver tudo" disabled={!board.notes.length} onClick={() => fitView({ maxZoom: 1, padding: fitPadding(), duration: 450 })}><FitIcon /></button>
       </div>
     </main>
   )

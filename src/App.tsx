@@ -1,18 +1,56 @@
 import { useCallback, useEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { BoardView } from './BoardView'
 import { Home } from './Home'
 import { importFolders, type Board, type Folder } from './model'
+import { transition } from './motion'
 import { deleteFolder, loadFolders, onExternalChange, saveBoard, saveFolder, saveImages } from './storage'
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/** O quadro cresce a partir da pasta tocada, ou do centro se ela não estiver à vista. */
+function zoomFrom(id: string) {
+  const rect = document
+    .querySelector(`.folders a[href="#${CSS.escape(id)}"] .folder-art`)
+    ?.getBoundingClientRect()
+  const { style } = document.documentElement
+  style.setProperty('--ox', rect ? `${rect.x + rect.width / 2}px` : '50%')
+  style.setProperty('--oy', rect ? `${rect.y + rect.height / 2}px` : '50%')
+}
 
 /** A pasta aberta está no endereço, para o botão Voltar do navegador funcionar. */
 function useOpenId(): string {
   const [id, setId] = useState(() => location.hash.slice(1))
   useEffect(() => {
-    const onHash = () => setId(location.hash.slice(1))
+    let homeScroll = 0
+    let alreadyAnimated = false
+    // Ao voltar com o gesto do iPhone, o próprio sistema já animou.
+    const onPop = (e: PopStateEvent) => {
+      alreadyAnimated = (e as { hasUAVisualTransition?: boolean }).hasUAVisualTransition ?? false
+    }
+    const onHash = (e: HashChangeEvent) => {
+      const next = location.hash.slice(1)
+      if (next) {
+        homeScroll = scrollY
+        zoomFrom(next)
+      }
+      const update = () => {
+        flushSync(() => setId(next))
+        if (next) return
+        // Só agora, com as pastas desenhadas, se sabe para onde encolher.
+        scrollTo(0, homeScroll)
+        zoomFrom(new URL(e.oldURL).hash.slice(1))
+      }
+      if (alreadyAnimated) update()
+      else transition(next ? 'open' : 'close', update)
+      alreadyAnimated = false
+    }
+    window.addEventListener('popstate', onPop)
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    return () => {
+      window.removeEventListener('popstate', onPop)
+      window.removeEventListener('hashchange', onHash)
+    }
   }, [])
   return id
 }
@@ -74,7 +112,9 @@ export function App({ initial, loadError }: Props) {
   }
 
   const remove = (id: string) => {
-    setFolders((prev) => prev.filter((f) => f.id !== id))
+    transition('list', () =>
+      flushSync(() => setFolders((prev) => prev.filter((f) => f.id !== id))),
+    )
     track(deleteFolder(id))
   }
 
@@ -82,7 +122,7 @@ export function App({ initial, loadError }: Props) {
     try {
       const { folders: imported, images } = importFolders(await file.text())
       await saveImages(images)
-      setFolders((prev) => [...prev, ...imported])
+      transition('list', () => flushSync(() => setFolders((prev) => [...prev, ...imported])))
       track(
         (async () => {
           for (const folder of imported) await saveFolder(folder, true)

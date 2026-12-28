@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { FolderArt } from './FolderArt'
+import { reducedMotion } from './motion'
 import { FOLDER_COLORS, type Folder, type FolderColor } from './model'
 
 const colorNames: Record<FolderColor, string> = {
@@ -28,17 +29,28 @@ export function FolderDialog({ folder, isNew, onClose, onSave, onRemove }: Props
     return () => el.close()
   }, [])
 
+  /** Deixa a janela sair antes de a retirar. */
+  const leave = (then?: () => void) => {
+    const el = dialog.current!
+    if ('closing' in el.dataset) return
+    el.dataset.closing = ''
+    setTimeout(() => {
+      onClose()
+      then?.()
+    }, reducedMotion() ? 0 : 150)
+  }
+
   const submit = () => {
     const finalName = name.trim() || 'Sem nome'
     onSave({ ...folder, name: finalName, color })
-    onClose()
-    if (isNew) location.hash = folder.id
+    leave(() => {
+      if (isNew) location.hash = folder.id
+    })
   }
 
   const remove = () => {
     if (count && !confirming) return setConfirming(true)
-    onRemove(folder.id)
-    onClose()
+    leave(() => onRemove(folder.id))
   }
 
   return (
@@ -48,12 +60,12 @@ export function FolderDialog({ folder, isNew, onClose, onSave, onRemove }: Props
       aria-label={isNew ? 'Nova pasta' : 'Editar pasta'}
       onCancel={(e) => {
         e.preventDefault()
-        onClose()
+        leave()
       }}
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+      onMouseDown={(e) => e.target === e.currentTarget && leave()}
     >
       {confirming ? (
-        <div className="dialog-body">
+        <div key="confirm" className="dialog-body">
           <h2>Apagar “{folder.name}”?</h2>
           <p>
             {count === 1 ? 'O post-it que está' : `Os ${count} post-its que estão`} lá dentro também
@@ -66,6 +78,7 @@ export function FolderDialog({ folder, isNew, onClose, onSave, onRemove }: Props
         </div>
       ) : (
         <form
+          key="form"
           className="dialog-body"
           onSubmit={(e) => {
             e.preventDefault()
@@ -88,7 +101,7 @@ export function FolderDialog({ folder, isNew, onClose, onSave, onRemove }: Props
           </div>
           <div className="dialog-actions">
             {!isNew && <button type="button" className="secondary delete" onClick={remove}>Apagar</button>}
-            <button type="button" className="secondary" onClick={onClose}>Cancelar</button>
+            <button type="button" className="secondary" onClick={() => leave()}>Cancelar</button>
             <button className="primary">{isNew ? 'Criar pasta' : 'Guardar'}</button>
           </div>
         </form>

@@ -121,12 +121,14 @@ interface Props {
   width: number
   height: number
   seed: number
+  /** Anima a entrada, quando se troca de forma. */
+  reshape: boolean
 }
 
-export const PaperShape = memo(function PaperShape({ shape, width: w, height: h, seed }: Props) {
+export const PaperShape = memo(function PaperShape({ shape, width: w, height: h, seed, reshape }: Props) {
   const outline = outlines[shape](w, h, seed)
   return (
-    <svg className="paper-shape" width={w} height={h} aria-hidden="true">
+    <svg className={`paper-shape${reshape ? ' reshape' : ''}`} width={w} height={h} aria-hidden="true">
       <path className="paper-fill" d={outline} />
       {/* Segundo traço, desencontrado, como quem passa a caneta duas vezes. */}
       <path className="ink-again" d={outline} transform={`rotate(${0.5 + jitter(seed, 9) * 0.2} ${w / 2} ${h / 2}) translate(.5 -.8)`} />
