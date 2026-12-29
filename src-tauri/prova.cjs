@@ -72,7 +72,7 @@ async function main() {
 
   // Primeiro sem nada de especial, tal como em casa.
   launch()
-  await sleep(7000)
+  await sleep(15000)
   screen('normal.png')
   check('abre uma janela', ps('(Get-Process post-its).MainWindowTitle') === 'Post-its')
   ps('(Get-Process post-its).CloseMainWindow()')
@@ -123,13 +123,27 @@ async function main() {
   await context.setOffline(false)
   const downloads = path.join(process.env.USERPROFILE, 'Downloads')
   const copies = () => (fs.existsSync(downloads) ? fs.readdirSync(downloads) : []).filter((f) => /^post-its-.*\.json$/.test(f))
-  await page.click('[aria-label="Mais opções"]')
-  await page.waitForTimeout(400)
-  await page.click('text=Exportar cópia de tudo')
-  await sleep(2500)
+  await close(browser)
+
+  // Sem o Playwright, que desvia as transferências para uma pasta sua.
+  launch()
+  let target
+  for (let i = 0; i < 40 && !target; i++) {
+    await sleep(500)
+    target = await fetch('http://127.0.0.1:9222/json/list').then((r) => r.json()).then((l) => l.find((t) => t.type === 'page'), () => undefined)
+  }
+  const socket = new WebSocket(target.webSocketDebuggerUrl)
+  await new Promise((r) => (socket.onopen = r))
+  await sleep(3000)
+  socket.send(JSON.stringify({
+    id: 1,
+    method: 'Runtime.evaluate',
+    params: { userGesture: true, expression: "[...document.querySelectorAll('.menu button')].find((b) => b.textContent.includes('Exportar')).click()" },
+  }))
+  await sleep(3500)
   screen('exportar.png')
   check('exporta para Transferências', copies().length === 1, copies().join())
-  await close(browser)
+  socket.close()
 }
 main()
   .catch((e) => {
