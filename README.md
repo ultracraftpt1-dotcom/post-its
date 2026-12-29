@@ -8,7 +8,7 @@ Pastas de post-its que se podem ligar entre si. Tudo fica guardado no navegador 
 
 Para instalar no telemóvel, abrir no Safari o endereço do GitHub Pages (publica a pasta `docs` do ramo `main`) e usar Partilhar > Adicionar ao ecrã principal.
 
-Para Windows, a pasta `src-tauri` tem uma janela própria (Tauri) que mostra a mesma versão publicada, por isso atualiza-se sozinha. O instalador é construído e experimentado num Windows pelo GitHub (`.github/workflows/windows.yml`) e fica num rascunho em Releases. As notas de cada aparelho são independentes: para as passar, exportar e importar uma cópia.
+Para Windows, a pasta `src-tauri` tem uma janela própria (Tauri) que mostra a mesma versão publicada, por isso atualiza-se sozinha. O instalador é construído e experimentado num Windows pelo GitHub (separador Actions, "App de Windows", Run workflow), de onde se descarrega. As notas de cada aparelho são independentes: para as passar, exportar e importar uma cópia.
 
 | Ação | Como |
 |---|---|
