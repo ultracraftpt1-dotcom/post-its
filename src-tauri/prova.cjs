@@ -21,8 +21,12 @@ const screen = (name) =>
 
 const nsis = path.join(__dirname, 'target/release/bundle/nsis')
 const exe = path.join(process.env.LOCALAPPDATA, 'Post-its', 'post-its.exe')
-const env = { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=9222' }
-const launch = () => spawn(exe, { env, detached: true, stdio: 'ignore' }).unref()
+// O WebView2 ignora a variável de ambiente numa conta de administrador, como a do GitHub.
+const debug = () =>
+  ps(`$k='HKLM:\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments'
+    New-Item $k -Force | Out-Null
+    Set-ItemProperty $k 'post-its.exe' '--remote-debugging-port=9222'`)
+const launch = () => spawn(exe, { detached: true, stdio: 'ignore' }).unref()
 async function open() {
   launch()
   for (let i = 0; i < 40; i++) {
@@ -54,6 +58,15 @@ async function main() {
   check('atalhos', links.split('\n').length === 2, links)
   ps(`Add-Type -AssemblyName System.Drawing
     [Drawing.Icon]::ExtractAssociatedIcon('${exe}').ToBitmap().Save('${path.join(root, 'prova', 'icone.png')}')`)
+
+  // Primeiro sem nada de especial, tal como em casa.
+  launch()
+  await sleep(7000)
+  screen('normal.png')
+  check('abre uma janela', ps('(Get-Process post-its).MainWindowTitle') === 'Post-its')
+  ps('(Get-Process post-its).CloseMainWindow()')
+  await sleep(2500)
+  debug()
 
   let { browser, page } = await open()
   await page.click('[aria-label="Nova pasta"]')
