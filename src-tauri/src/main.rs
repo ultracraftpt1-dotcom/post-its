@@ -27,6 +27,7 @@ fn main() {
                 .title("Post-its")
                 .inner_size(1100.0, 760.0)
                 .min_inner_size(380.0, 520.0)
+                .prevent_overflow()
                 .center()
                 .background_color(Color(0xf3, 0xf3, 0xf4, 0xff))
                 .disable_drag_drop_handler()

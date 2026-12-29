@@ -41,6 +41,17 @@ async function open() {
     }
   }
 }
+async function goBack(page, name) {
+  const state = () =>
+    page.evaluate(() => [location.hash, document.documentElement.dataset.nav, document.visibilityState, !!document.querySelector('.home')].join())
+  await page.click('.back')
+  const ok = await page.waitForSelector('.home', { timeout: 4000 }).then(() => true, () => false)
+  check(`volta às pastas (${name})`, ok, await state())
+  await page.waitForTimeout(900)
+  if (!ok) await page.evaluate(() => (location.hash = ''))
+  await page.waitForTimeout(600)
+}
+
 // Fechar pela janela, como quem carrega no X.
 async function close(browser) {
   await browser.close()
@@ -75,6 +86,7 @@ async function main() {
   await page.waitForSelector('.board')
   await page.waitForTimeout(700)
   await page.click('[aria-label="Novo post-it"]')
+  await page.waitForFunction(() => document.activeElement.tagName === 'TEXTAREA')
   await page.keyboard.type('Olá Windows')
   await page.keyboard.press('Escape')
   await page.waitForTimeout(1200)
@@ -91,15 +103,24 @@ async function main() {
   await page.waitForSelector('.note-title')
   check('guarda as notas', (await page.locator('.note-title').first().innerText()) === 'Olá Windows')
   const context = browser.contexts()[0]
+  await goBack(page, 'normal')
+  await page.locator('.folders a').first().click()
+  await page.waitForSelector('.note-title')
+  await page.waitForTimeout(700)
+  await page.reload()
+  await page.waitForSelector('.note-title')
+  await page.waitForTimeout(700)
+  await goBack(page, 'depois de recarregar')
+  await page.locator('.folders a').first().click()
+  await page.waitForSelector('.note-title')
+  await page.waitForTimeout(700)
   await context.setOffline(true)
   await page.reload()
   await page.waitForSelector('.note-title', { timeout: 10000 })
   check('abre sem internet', true)
-  await context.setOffline(false)
-
-  await page.click('.back')
-  await page.waitForSelector('.home')
   await page.waitForTimeout(700)
+  await goBack(page, 'sem internet')
+  await context.setOffline(false)
   const downloads = path.join(process.env.USERPROFILE, 'Downloads')
   const copies = () => (fs.existsSync(downloads) ? fs.readdirSync(downloads) : []).filter((f) => /^post-its-.*\.json$/.test(f))
   await page.click('[aria-label="Mais opções"]')
