@@ -28,7 +28,14 @@ loadFolders().then(
 
 // Só existe quando a app está alojada; aberta como ficheiro não é preciso.
 if (import.meta.env.PROD && 'serviceWorker' in navigator && window.isSecureContext && location.protocol !== 'file:') {
-  void navigator.serviceWorker.register('./sw.js')
+  void navigator.serviceWorker.register('./sw.js').catch(() => {})
+  // Com a app aberta, vai guardando a versão mais recente, para a próxima vez
+  // a abrir mesmo que já não haja internet.
+  const refresh = () => {
+    if (navigator.onLine) void fetch('./').catch(() => {})
+  }
+  addEventListener('online', refresh)
+  setInterval(refresh, 30 * 60 * 1000)
 }
 // Pede ao navegador que não apague as notas para libertar espaço.
 void navigator.storage?.persist?.().catch(() => {})

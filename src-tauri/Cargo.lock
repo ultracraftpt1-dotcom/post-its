@@ -2299,12 +2299,14 @@ dependencies = [
 
 [[package]]
 name = "post-its"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
+ "webview2-com",
+ "windows-core",
 ]
 
 [[package]]
