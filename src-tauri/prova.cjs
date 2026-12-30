@@ -80,6 +80,10 @@ async function main() {
   debug()
 
   let { browser, page } = await open()
+  // O que se vê tem de ser a versão que está publicada agora, e não uma antiga.
+  const latest = fs.readFileSync(path.join(root, 'docs/index.html'), 'utf8').replaceAll('\r\n', '\n')
+  const shown = await page.evaluate(() => fetch(location.pathname).then((r) => r.text()))
+  check('mostra a versão atual', shown.replaceAll('\r\n', '\n') === latest, `${shown.length} ${latest.length}`)
   await page.click('[aria-label="Nova pasta"]')
   await page.fill('dialog input', 'Ideias')
   await page.click('text=Criar pasta')
@@ -88,6 +92,11 @@ async function main() {
   await page.click('[aria-label="Novo post-it"]')
   await page.waitForFunction(() => document.activeElement.tagName === 'TEXTAREA')
   await page.keyboard.type('Olá Windows')
+  await page.click('[aria-label="Adicionar etiqueta"]')
+  await page.waitForTimeout(500)
+  await page.keyboard.type('Urgente')
+  await page.keyboard.press('Enter')
+  check('tem etiquetas', (await page.locator('.tag').innerText()) === 'Urgente')
   await page.keyboard.press('Escape')
   await page.waitForTimeout(1200)
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => 1))

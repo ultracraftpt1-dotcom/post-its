@@ -1,6 +1,7 @@
-// Abre sempre a partir da cópia guardada, para funcionar sem internet,
-// e vai buscar a versão mais recente em segundo plano para a próxima vez.
+// Com internet, abre logo a versão mais recente. Sem ela, ou se demorar,
+// abre a cópia guardada e a versão nova fica para a próxima vez.
 const CACHE = 'post-its-app'
+const PATIENCE = 3000
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -20,5 +21,15 @@ self.addEventListener('fetch', (event) => {
     return response
   })
   event.waitUntil(update.catch(() => {}))
-  event.respondWith(caches.match(request).then((saved) => saved ?? update))
+  event.respondWith(request.mode === 'navigate' ? newest(request, update) : savedFirst(request, update))
 })
+
+async function savedFirst(request, update) {
+  return (await caches.match(request)) ?? update
+}
+
+async function newest(request, update) {
+  const late = new Promise((resolve) => setTimeout(resolve, PATIENCE))
+  const response = await Promise.race([update, late]).catch(() => undefined)
+  return response?.ok ? response : savedFirst(request, update)
+}
