@@ -22,6 +22,7 @@ Para Windows, a pasta `src-tauri` tem uma janela própria (Tauri) que mostra a m
 | Mudar o tamanho | Puxar um dos cantos da nota ou da imagem; duplo clique repõe |
 | Negrito, itálico, sublinhado, tracejado, riscado | Selecionar o texto e usar a barra (ou Ctrl+B, I, U) |
 | Imagens, tabelas e áudios | Botão Juntar (soltos no quadro) ou a barra da nota; também se pode colar ou largar ficheiros |
+| Etiquetas | Botão da etiqueta na barra da nota; clicar numa muda o texto ou a cor; arrastar põe-na em qualquer sítio da nota e, largada fora da borda, alinha-se no canto mais perto. A lupa também as procura |
 | Tabelas | Duplo clique para escrever; Tab e Enter avançam; aceita colar do Excel |
 | Cor e traço de uma ligação | Clicar na ligação |
 | Encontrar um post-it | Lupa ou Ctrl+F |

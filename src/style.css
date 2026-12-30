@@ -318,6 +318,59 @@ label.primary { position: relative; display: grid; place-items: center; cursor: 
 label.primary input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 label.primary:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
 
+/* Etiquetas: papelinhos colados na nota */
+.tags { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.tag-stack { position: absolute; display: flex; flex-direction: column; gap: 5px; }
+.tag-stack:is([data-stack='0'], [data-stack='1']) { top: 12px; }
+.tag-stack:is([data-stack='2'], [data-stack='3']) { bottom: 22px; }
+.tag-stack:is([data-stack='1'], [data-stack='2']) { left: calc(100% - 24px); align-items: flex-start; }
+.tag-stack:is([data-stack='0'], [data-stack='3']) { right: calc(100% - 24px); align-items: flex-end; }
+.tag-free { position: absolute; width: max-content; translate: -50% -50%; }
+.tag-moving { position: relative; z-index: 4; }
+.tag-free.tag-moving { position: absolute; }
+.tag-moving .tag { scale: 1.06; cursor: grabbing; }
+.tag {
+  position: relative; display: block; width: max-content; max-width: 190px; pointer-events: auto; touch-action: none; cursor: grab; padding: 4px 15px 5px 10px; text-align: left;
+  font: 16px/1.25 'Handlee', cursive; color: var(--ink); -webkit-text-stroke: .3px currentColor;
+  background: linear-gradient(315deg, transparent 7px, var(--tint) 7.5px); border: 1.5px solid var(--pen);
+  border-radius: 3px 5px 0 4px; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%);
+  rotate: -2deg; animation: pop var(--spring) backwards;
+}
+:nth-child(even) > .tag { rotate: 1.5deg; }
+.tags { filter: drop-shadow(0 3px 3px rgb(30 30 50 / .22)); }
+/* O canto levantado, como o da folha grande. */
+.tag::after {
+  content: ''; position: absolute; right: -1.5px; bottom: -1.5px; width: 12px; height: 12px;
+  background: linear-gradient(135deg, var(--pen) 0 1.5px, var(--flap) 1.5px 50%, transparent 50%);
+  border: solid var(--pen); border-width: 1.5px 0 0 1.5px; border-radius: 3px 0 0;
+}
+.tag-text { display: grid; overflow-wrap: anywhere; }
+.tag:hover { background: linear-gradient(315deg, transparent 7px, color-mix(in srgb, var(--tint) 75%, #fff) 7.5px); }
+.tag.editing { clip-path: none; rotate: 0deg !important; z-index: 3; cursor: text; animation: none; background: var(--tint); border-radius: 4px; box-shadow: 0 0 0 2px var(--pin); }
+.tag.editing::after { display: none; }
+.tag.editing .mirror { visibility: hidden; white-space: pre; overflow: hidden; }
+.tag input {
+  grid-area: 1 / 1; width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: none;
+  font: inherit; color: inherit; -webkit-text-stroke: inherit;
+}
+.tag input::placeholder { color: var(--ink); opacity: .55; }
+.tag input::-webkit-calendar-picker-indicator { display: none !important; }
+.tag-tools {
+  position: absolute; left: -6px; top: calc(100% + 8px); display: flex; padding: 3px 5px; border-radius: 99px;
+  background: #fff; box-shadow: 0 0 0 1px rgb(30 30 50 / .06), 0 8px 20px -4px rgb(30 30 50 / .3); animation: rise var(--smooth);
+}
+.tag-remove { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: var(--ink-soft); }
+.tag-remove:hover { color: #c62828; background: #fdecec; }
+
+/* As bolinhas de ligar ficam sempre à mão, por cima das etiquetas. */
+.react-flow__node .note .react-flow__handle { z-index: 3; }
+
+/* Enquanto se escreve uma etiqueta, os pontos de ligação não ficam por cima. */
+.tagging .tags { z-index: 2; }
+.tags :has(> .editing) { z-index: 5; position: relative; }
+.tags .tag-free:has(> .editing) { position: absolute; }
+.react-flow__node .note.tagging .react-flow__handle { opacity: 0; pointer-events: none; }
+
 /* Elementos soltos no quadro */
 .note.loose .note-content { min-height: 0; padding: 0; }
 .loose :is(.table, .player) { margin-top: 0; }
@@ -515,6 +568,9 @@ label.primary:focus-within { outline: 2px solid var(--focus); outline-offset: 2p
   .note-tools > div, .note-tools > div:has(.row) { width: max-content; max-width: 340px; padding: 6px; border-radius: 28px; }
   .note-tools > div:has(.row) { width: 340px; }
   .note-tools :is(.swatch, .shape, .tool) { width: 40px; height: 42px; }
+  /* Nove botões numa linha. */
+  .note-tools :is(.marks, .inserts) button { width: 35px; }
+  .tag-tools :is(.swatch, .tag-remove) { width: 38px; height: 42px; }
   .note-tools .swatch::before { width: 24px; height: 24px; }
   .note-tools .group + .group { margin-left: 3px; padding-left: 3px; }
   .note-tools .row { display: none; }

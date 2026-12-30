@@ -23,6 +23,19 @@ export interface NoteAudio {
   duration: number
 }
 
+/** Papelinho colado na nota. */
+export interface Tag {
+  id: string
+  text: string
+  color: Color
+  /** Canto onde se alinha, pela ordem de `Corners`; sem nada, em cima à direita. */
+  corner?: number
+  /** Sítio escolhido à mão: o meio da etiqueta, de 0 a 1 na largura e na altura da nota. */
+  at?: { x: number; y: number }
+}
+
+export const TAG_CORNER = 1
+
 export const CORNER_STYLES = ['square', 'round', 'fold', 'cut'] as const
 export type CornerStyle = (typeof CORNER_STYLES)[number]
 export interface Corner {
@@ -57,6 +70,7 @@ export interface Note {
   images: NoteImage[]
   audios: NoteAudio[]
   table?: string[][]
+  tags?: Tag[]
   /** Só na forma de folha. */
   corners?: Corners
   /** Imagem, tabela ou áudio diretamente no quadro, sem papel à volta. */
@@ -187,6 +201,18 @@ export function removeAudio(board: Board, id: string, audioId: string): Board {
   return edit(board, id, (n) => ({ ...n, audios: n.audios.filter((a) => a.id !== audioId) }))
 }
 
+export function setTags(board: Board, id: string, tags: Tag[]): Board {
+  return edit(board, id, (n) => ({ ...n, tags: tags.length ? tags : undefined }))
+}
+
+/** Alinha uma etiqueta num canto, antes de outra ou no fim. */
+export function lineUpTag(tags: Tag[], id: string, corner: number, before?: string): Tag[] {
+  const { at: _, ...tag } = tags.find((t) => t.id === id)!
+  const others = tags.filter((t) => t.id !== id)
+  const index = before ? others.findIndex((t) => t.id === before) : others.length
+  return others.toSpliced(index, 0, { ...tag, corner })
+}
+
 export function setLink(board: Board, id: string, look: Pick<Link, 'color' | 'line'>): Board {
   return { ...board, links: board.links.map((l) => (l.id === id ? { ...l, ...look } : l)) }
 }
@@ -223,6 +249,15 @@ export function titleOf(note: Note): string {
 const plain = (text: string) =>
   text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
+export const sameTag = (a: string, b: string) => plain(a.trim()) === plain(b.trim())
+
+/** Uma de cada, com a cor em que foi usada pela última vez. */
+export function knownTags(board: Board): Tag[] {
+  const known = new Map<string, Tag>()
+  for (const note of board.notes) for (const tag of note.tags ?? []) known.set(plain(tag.text), tag)
+  return [...known.values()]
+}
+
 /** Procura sem ligar a acentos; os títulos vêm antes do resto do texto. */
 export function search(board: Board, query: string): Note[] {
   const words = plain(query).split(/\s+/).filter(Boolean)
@@ -230,7 +265,7 @@ export function search(board: Board, query: string): Note[] {
   const recent = [...board.notes].reverse()
   const byTitle = recent.filter((n) => has(titleOf(n)))
   const all = (n: Note) =>
-    [n.text, ...(n.table?.flat() ?? []), ...n.audios.map((a) => a.name)].join(' ')
+    [n.text, ...(n.table?.flat() ?? []), ...n.audios.map((a) => a.name), ...(n.tags ?? []).map((t) => t.text)].join(' ')
   return [...byTitle, ...recent.filter((n) => !byTitle.includes(n) && has(all(n)))]
 }
 
@@ -302,11 +337,22 @@ function readExtras(n: any): Partial<Note> {
   const audios = Array.isArray(n.audios)
     ? n.audios.filter((a: any) => a && typeof a.id === 'string' && typeof a.name === 'string' && num(a.duration))
     : []
+  const tags = Array.isArray(n.tags)
+    ? n.tags.filter((t: any) => t && typeof t.id === 'string' && typeof t.text === 'string' && t.text && COLORS.includes(t.color))
+      .map((t: any): Tag => ({
+        id: t.id,
+        text: t.text,
+        color: t.color,
+        corner: [0, 1, 2, 3].includes(t.corner) ? t.corner : undefined,
+        at: num(t.at?.x) && num(t.at?.y) ? { x: t.at.x, y: t.at.y } : undefined,
+      }))
+    : []
   const table = isTable ? (rows as string[][]) : undefined
   return {
     marks: n.marks ? { title: marks(n.marks.title), body: marks(n.marks.body) } : undefined,
     table,
     audios,
+    tags: tags.length ? tags : undefined,
     corners: isCorners ? n.corners : undefined,
     width: num(n.width) ? clampWidth(n.width) : undefined,
     height: num(n.height) ? clampHeight(n.height) : undefined,

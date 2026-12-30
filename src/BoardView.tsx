@@ -15,11 +15,12 @@ import { storeImage } from './images'
 import { LinkEdge, PendingLink, type LinkEdgeType } from './LinkEdge'
 import {
   addAudio, addImages, addLink, addNote, crowd, emptyTable, moveNotes, newLoose, newNote, NOTE_HEIGHT as HEIGHT,
-  NOTE_WIDTH as WIDTH, remove, removeAudio, removeImage, setBox, setImageSize, setLink, setLook, setTable, setText,
-  type Board, type Folder, type Link, type Note, type NoteAudio,
+  NOTE_WIDTH as WIDTH, remove, removeAudio, removeImage, setBox, setImageSize, setLink, setLook, setTable, setTags, setText,
+  knownTags, type Board, type Folder, type Link, type Note, type NoteAudio, type Tag,
 } from './model'
 import { NoteActions, NoteNode, type NoteNodeType } from './NoteNode'
 import { PinGradients } from './Pin'
+import { KnownTags } from './Tags'
 import { onExternalChange } from './storage'
 import { isTouch, openKeyboard } from './touch'
 
@@ -200,6 +201,8 @@ function BoardCanvas({ folder, onChange, onNotice }: Props) {
           change: (b) => setTable(b, id, table),
           key: typing ? `table:${id}:${session.current}` : undefined,
         }),
+      setTags: (id: string, tags: Tag[]) =>
+        dispatch({ type: 'change', change: (b) => setTags(b, id, tags) }),
       setBox: (id: string, box: Parameters<typeof setBox>[2], gesture?: string) =>
         dispatch({ type: 'change', change: (b) => setBox(b, id, box), key: gesture }),
       setImageSize: (id: string, imageId: string, size: number, gesture: string) =>
@@ -220,14 +223,25 @@ function BoardCanvas({ folder, onChange, onNotice }: Props) {
         dispatch({ type: 'change', change: (b) => removeImage(b, id, imageId) }),
       removeAudio: (id: string, audioId: string) =>
         dispatch({ type: 'change', change: (b) => removeAudio(b, id, audioId) }),
+      reveal: (id: string) => {
+        const note = boardNow.current.notes.find((n) => n.id === id)
+        if (!note || !isTouch()) return
+        const zoom = Math.max(getZoom(), 1)
+        const height = canvas.current!.clientHeight
+        const x = note.x + (note.width ?? WIDTH) / 2
+        const y = note.y + Math.min(note.height ?? HEIGHT, 300) / 2
+        void setCenter(x, y + (height * 0.2) / zoom, { zoom, duration: 380 })
+      },
       startEditing: (id: string, cell?: [number, number]) => {
         session.current++
         setEditing({ id, cell })
       },
       stopEditing: (id: string) => setEditing((current) => (current?.id === id ? null : current)),
     }),
-    [],
+    [getZoom, setCenter],
   )
+
+  const tags = useMemo(() => knownTags(board), [board])
 
   const select = (id: string) => {
     // A nota pode ainda não ter chegado ao React Flow.
@@ -337,14 +351,7 @@ function BoardCanvas({ folder, onChange, onNotice }: Props) {
     // As imagens e os áudios soltos não têm nada para escrever.
     if (note.loose && !note.table) return
     openKeyboard()
-    if (isTouch()) {
-      // Põe a nota na parte de cima do ecrã, que o teclado não tapa.
-      const zoom = Math.max(getZoom(), 1)
-      const height = canvas.current!.clientHeight
-      const x = note.x + (note.width ?? WIDTH) / 2
-      const y = note.y + Math.min(note.height ?? HEIGHT, 300) / 2
-      void setCenter(x, y + (height * 0.2) / zoom, { zoom, duration: 380 })
-    }
+    actions.reveal(note.id)
     actions.startEditing(note.id, cell)
   }
 
@@ -451,6 +458,8 @@ function BoardCanvas({ folder, onChange, onNotice }: Props) {
         {!board.notes.length && (
           <p className="hint">{isTouch() ? 'Toca no + para criar um post-it' : 'Faz duplo clique em qualquer sítio para criar um post-it'}</p>
         )}
+        <datalist id="known-tags">{tags.map((t) => <option key={t.id} value={t.text} />)}</datalist>
+        <KnownTags value={tags}>
         <NoteActions value={actions}>
           <ReactFlow
             nodes={nodes}
@@ -487,6 +496,7 @@ function BoardCanvas({ folder, onChange, onNotice }: Props) {
           />
           <BackToNotes board={board} onClick={goToCrowd} />
         </NoteActions>
+        </KnownTags>
       </div>
       <div className="bar" role="toolbar" aria-label="Quadro">
         <button aria-label="Anular" title="Anular (Ctrl+Z)" disabled={!history.past.length} onClick={() => dispatch({ type: 'undo' })}><UndoIcon /></button>

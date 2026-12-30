@@ -8,21 +8,24 @@ import { Player } from './audio'
 import { CornerPanel } from './CornerPanel'
 import {
   AudioIcon, BoldIcon, CloseIcon, CornersIcon, DashedIcon, ImageIcon, ItalicIcon, StrikeIcon,
-  TableIcon, TrashIcon, UnderlineIcon,
+  TableIcon, TagIcon, TrashIcon, UnderlineIcon,
 } from './icons'
 import { useImage } from './images'
 import { MARKS, type MarkType } from './marks'
 import {
   clampHeight, clampWidth, COLORS, emptyTable, NOTE_HEIGHT, NOTE_WIDTH, SHAPES, type Box,
-  type Color, type Link, type Look, type Note, type NoteImage, type Shape, type TextMarks,
+  type Link, type Look, type Note, type NoteImage, type Shape, type Tag,
+  type TextMarks,
 } from './model'
+import { colorNames } from './names'
 import { useVanish } from './motion'
 import { PaperShape, ShapeIcon } from './PaperShape'
 import { Pin } from './Pin'
 import { Resize, type Side } from './Resize'
 import { NoteEditor, RichText, split, toggleWhole, wholeMarks } from './RichText'
 import { TableEditor, TableView } from './Table'
-import { isTouch } from './touch'
+import { Tags } from './Tags'
+import { isTouch, openKeyboard } from './touch'
 
 export type NoteNodeType = Node<
   { note: Note; editing: boolean; /** Célula em que se carregou. */ cell?: [number, number] },
@@ -36,6 +39,7 @@ export const NoteActions = createContext<{
   setText: (id: string, text: string, marks: TextMarks | undefined, typing: boolean) => void
   setLook: (id: string, look: Look) => void
   setTable: (id: string, table: string[][] | undefined, typing: boolean) => void
+  setTags: (id: string, tags: Tag[]) => void
   /** Os passos do mesmo gesto contam como um só no histórico. */
   setBox: (id: string, box: Partial<Box>, gesture?: string) => void
   setImageSize: (id: string, imageId: string, size: number, gesture: string) => void
@@ -45,20 +49,14 @@ export const NoteActions = createContext<{
   pickAudio: (id: string) => void
   removeImage: (id: string, imageId: string) => void
   removeAudio: (id: string, audioId: string) => void
+  /** No telemóvel, põe a nota onde o teclado não a tapa. */
+  reveal: (id: string) => void
   startEditing: (id: string, cell?: [number, number]) => void
   stopEditing: (id: string) => void
 }>(null!)
 
 // Sem ponto em cima, que é o lugar do pionés.
 const sides = [Position.Right, Position.Bottom, Position.Left]
-export const colorNames: Record<Color, string> = {
-  orange: 'Laranja',
-  blue: 'Azul',
-  purple: 'Roxo',
-  yellow: 'Amarelo',
-  pink: 'Rosa',
-  green: 'Verde',
-}
 const shapeNames: Record<Shape, string> = {
   folded: 'Papel dobrado',
   torn: 'Papel rasgado',
@@ -213,15 +211,15 @@ function ResizeCorners({ note, element }: { note: Note; element: RefObject<HTMLD
 
 export function NoteNode({ id, data, selected, dragging, width, height }: NodeProps<NoteNodeType>) {
   const {
-    animated, setLook, setText, setTable, setImageSize, remove, pickImages, pickAudio, removeImage,
-    removeAudio, startEditing, stopEditing,
+    animated, setLook, setText, setTable, setTags, setImageSize, remove, pickImages, pickAudio, removeImage,
+    removeAudio, reveal, startEditing, stopEditing,
   } = useContext(NoteActions)
   const [appear, setAppear] = useState(() => animated.current)
   const element = useRef<HTMLDivElement>(null)
   useVanish(element, animated, (el) => el.closest<HTMLElement>('.react-flow__node'))
   const connecting = useConnection((c) => c.inProgress)
   const { note, editing, cell } = data
-  const { text, marks, color, shape, images, audios, table, corners, loose } = note
+  const { text, marks, color, shape, images, audios, table, tags = [], corners, loose } = note
   const hash = hashOf(id)
   const [firstShape] = useState(shape)
   const [reshaped, setReshaped] = useState(false)
@@ -229,6 +227,7 @@ export function NoteNode({ id, data, selected, dragging, width, height }: NodePr
   const { title, body } = split(text)
   const format = useRef<((type: MarkType) => void) | null>(null)
   const [cursorMarks, setCursorMarks] = useState<MarkType[]>([])
+  const [openTag, setOpenTag] = useState<Tag | null>(null)
   const [cornersOpen, setCornersOpen] = useState(false)
   if (cornersOpen && (!selected || editing)) setCornersOpen(false)
   const activeMarks = editing ? cursorMarks : wholeMarks(text, marks)
@@ -252,7 +251,7 @@ export function NoteNode({ id, data, selected, dragging, width, height }: NodePr
         className="note-tools nodrag nopan"
         position={Position.Bottom}
         offset={18}
-        isVisible={dragging || connecting ? false : editing || undefined}
+        isVisible={dragging || connecting || openTag ? false : editing || undefined}
       >
         <Tools compact={editing && !loose && isTouch()}>
           {!plainLoose && (
@@ -337,6 +336,21 @@ export function NoteNode({ id, data, selected, dragging, width, height }: NodePr
                 >
                   <TableIcon />
                 </button>
+                <button
+                  className="tool"
+                  aria-label="Adicionar etiqueta"
+                  title="Adicionar etiqueta"
+                  onClick={() => {
+                    openKeyboard()
+                    stopEditing(id)
+                    reveal(id)
+                    // Uma cor diferente da nota, para se destacar.
+                    const next = COLORS[(COLORS.indexOf(color) + 1 + tags.length) % COLORS.length]
+                    setOpenTag({ id: crypto.randomUUID(), text: '', color: next })
+                  }}
+                >
+                  <TagIcon />
+                </button>
               </div>
             </>
           )}
@@ -353,10 +367,10 @@ export function NoteNode({ id, data, selected, dragging, width, height }: NodePr
       </NodeToolbar>
       <div
         ref={element}
-        className={`note${connecting ? ' connecting' : ''}${appear ? ' appear' : ''}${loose ? ' loose' : ''}`}
+        className={`note${connecting ? ' connecting' : ''}${appear ? ' appear' : ''}${loose ? ' loose' : ''}${openTag ? ' tagging' : ''}`}
         data-color={color}
         data-shape={loose ? undefined : shape}
-        style={{ width: note.width, rotate: editing || loose ? '0deg' : `${tilt(hash)}deg` }}
+        style={{ width: note.width, rotate: editing || loose || openTag ? '0deg' : `${tilt(hash)}deg` }}
       >
         <div
           className="note-content"
@@ -427,7 +441,8 @@ export function NoteNode({ id, data, selected, dragging, width, height }: NodePr
         {sides.map((side) => (
           <Handle key={side} id={side} type="source" position={side} />
         ))}
-        {selected && !dragging && !connecting && <ResizeCorners note={note} element={element} />}
+        <Tags tags={tags} open={openTag} onOpen={setOpenTag} onChange={(next) => setTags(id, next)} />
+        {selected && !dragging && !connecting && !openTag && <ResizeCorners note={note} element={element} />}
       </div>
     </>
   )

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { historyReducer, start } from './history'
 import { difference, segments, setMark, shiftMarks, type Mark } from './marks'
 import {
-  addAudio, addImages, addLink, addNote, crowd, defaultCorners, emptyBoard, newLoose, readBoard, search, setBox, setLink, setLook, setTable, moveNotes, exportFolders, importFolders, newFolder, newNote, remove, setText,
+  addAudio, addImages, addLink, addNote, crowd, defaultCorners, emptyBoard, newLoose, readBoard, knownTags, lineUpTag, search, setBox, setTags, setLink, setLook, setTable, moveNotes, exportFolders, importFolders, newFolder, newNote, remove, setText,
 } from './model'
 
 const a = newNote(0, 0)
@@ -119,6 +119,7 @@ describe('elementos novos', () => {
     (x: typeof two) => setLook(x, a.id, { corners: defaultCorners }),
     (x: typeof two) => setText(x, a.id, 'Olá', { title: [{ type: 'u', start: 0, end: 3 }], body: [] }),
     (x: typeof two) => setTable(x, b.id, [['a', 'b'], ['1', '2']]),
+    (x: typeof two) => setTags(x, a.id, [{ id: 't', text: 'Urgente', color: 'pink' }, { id: 'v', text: 'Casa', color: 'blue', at: { x: 0.2, y: 0.9 } }]),
     (x: typeof two) => addAudio(x, b.id, { id: 's', name: 'Voz', duration: 3 }),
     (x: typeof two) => addNote(x, newLoose(0, 0, { images: [{ id: 'i', width: 4, height: 3 }] })),
     (x: typeof two) => setLink(x, x.links[0].id, { color: 'pink', line: 'solid' }),
@@ -148,6 +149,18 @@ describe('encontrar', () => {
   it('ignora acentos e põe os títulos primeiro', () => {
     expect(search(board, 'ferias')).toEqual([notes[0]])
     expect(search(board, 'lisboa')).toEqual([notes[2], notes[0]])
+  })
+  it('procura também nas etiquetas, e só as sugere uma vez', () => {
+    const tag = (text: string, color: 'pink' | 'blue') => [{ id: text, text, color }]
+    const tagged = setTags(setTags(board, notes[1].id, tag('Urgente', 'pink')), notes[3].id, tag('urgente', 'blue'))
+    expect(search(tagged, 'urg').map((n) => n.id)).toEqual([notes[3].id, notes[1].id])
+    expect(knownTags(tagged)).toEqual(tag('urgente', 'blue'))
+  })
+  it('alinha etiquetas num canto pela ordem pedida', () => {
+    const tag = (id: string) => ({ id, text: id, color: 'pink' as const })
+    const tags = [tag('a'), tag('b'), { ...tag('c'), at: { x: 0, y: 0 } }]
+    expect(lineUpTag(tags, 'c', 1, 'b')).toEqual([tag('a'), { ...tag('c'), corner: 1 }, tag('b')])
+    expect(lineUpTag(tags, 'a', 3).at(-1)).toEqual({ ...tag('a'), corner: 3 })
   })
   it('acha a zona com mais notas', () => {
     expect(crowd(board)).toEqual(notes.slice(1).map((n) => n.id))

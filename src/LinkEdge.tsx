@@ -11,7 +11,8 @@ import {
 import { useContext } from 'react'
 import { CloseIcon, lineIcons } from './icons'
 import { COLORS, LINES, type Color, type Line } from './model'
-import { colorNames, NoteActions } from './NoteNode'
+import { colorNames } from './names'
+import { NoteActions } from './NoteNode'
 
 export type LinkEdgeType = Edge<{ color?: Color; line?: Line }, 'link'>
 
