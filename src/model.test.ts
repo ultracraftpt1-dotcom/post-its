@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { historyReducer, start } from './history'
+import { difference, segments, setMark, shiftMarks, type Mark } from './marks'
 import {
-  addImages, addLink, addNote, emptyBoard, moveNotes, exportFolders, importFolders, newFolder, newNote, remove, setText,
+  addAudio, addImages, addLink, addNote, crowd, defaultCorners, emptyBoard, newLoose, readBoard, search, setBox, setLink, setLook, setTable, moveNotes, exportFolders, importFolders, newFolder, newNote, remove, setText,
 } from './model'
 
 const a = newNote(0, 0)
@@ -56,7 +57,7 @@ describe('ficheiro', () => {
     expect(read.id).not.toBe(folder.id)
   })
   it('lê ficheiros de antes das pastas, das cores e das formas', () => {
-    const { color: _c, shape: _s, images: _i, ...old } = a
+    const { color: _c, shape: _s, images: _i, audios: _a, ...old } = a
     const { folders: [folder] } = importFolders(v1({ notes: [old], links: [] }))
     expect(folder.board.notes[0]).toEqual({ ...a, color: 'orange', shape: 'cloud' })
   })
@@ -76,5 +77,80 @@ describe('ficheiro', () => {
     ]) {
       expect(() => importFolders(bad)).toThrow()
     }
+  })
+})
+
+describe('estilos do texto', () => {
+  const type = (marks: Mark[], before: string, after: string, caret: number) =>
+    shiftMarks(marks, difference(before, after, caret))
+  const bold: Mark[] = [{ type: 'b', start: 2, end: 4 }]
+
+  it('liga, junta e desliga a meio', () => {
+    const joined = setMark(bold, 'b', 4, 6, true)
+    expect(joined).toEqual([{ type: 'b', start: 2, end: 6 }])
+    expect(setMark(joined, 'b', 3, 5, false)).toEqual([
+      { type: 'b', start: 2, end: 3 }, { type: 'b', start: 5, end: 6 },
+    ])
+  })
+  it('acompanha a escrita antes, dentro, no fim e depois', () => {
+    expect(type(bold, 'abcdef', 'xabcdef', 1)).toEqual([{ type: 'b', start: 3, end: 5 }])
+    expect(type(bold, 'abcdef', 'abcxdef', 4)).toEqual([{ type: 'b', start: 2, end: 5 }])
+    expect(type(bold, 'abcdef', 'abcdxef', 5)).toEqual([{ type: 'b', start: 2, end: 5 }])
+    expect(type(bold, 'abcdef', 'abcdefx', 7)).toEqual(bold)
+  })
+  it('percebe letras repetidas pela posição do cursor', () => {
+    expect(difference('aaa', 'aaaa', 2)).toEqual({ at: 1, removed: 0, inserted: 1 })
+  })
+  it('apagar o troço apaga o estilo', () => {
+    expect(type(bold, 'abcdef', 'abef', 2)).toEqual([])
+    expect(type(bold, 'abcdef', 'abdef', 2)).toEqual([{ type: 'b', start: 2, end: 3 }])
+  })
+  it('parte o texto sem perder letras', () => {
+    const marks = setMark(bold, 'i', 3, 99, true)
+    const parts = segments('abcdef', marks)
+    expect(parts.map((p) => p.text).join('')).toBe('abcdef')
+    expect(parts.map((p) => p.types.join(''))).toEqual(['', 'b', 'bi', 'i'])
+  })
+})
+
+describe('elementos novos', () => {
+  const rich = [
+    (x: typeof two) => setBox(x, a.id, { width: 300, height: 260 }),
+    (x: typeof two) => setLook(x, a.id, { corners: defaultCorners }),
+    (x: typeof two) => setText(x, a.id, 'Olá', { title: [{ type: 'u', start: 0, end: 3 }], body: [] }),
+    (x: typeof two) => setTable(x, b.id, [['a', 'b'], ['1', '2']]),
+    (x: typeof two) => addAudio(x, b.id, { id: 's', name: 'Voz', duration: 3 }),
+    (x: typeof two) => addNote(x, newLoose(0, 0, { images: [{ id: 'i', width: 4, height: 3 }] })),
+    (x: typeof two) => setLink(x, x.links[0].id, { color: 'pink', line: 'solid' }),
+  ].reduce((board, change) => change(board), linked)
+
+  it('vão e voltam na cópia exportada', () => {
+    const audios = { s: 'data:audio/mp4;base64,AA' }
+    const read = importFolders(exportFolders([newFolder('Tudo', 'blue', rich)], {}, audios))
+    expect(read.folders[0].board).toEqual(rich)
+    expect(read.audios).toEqual(audios)
+  })
+  it('estragados, não deitam fora a nota', () => {
+    const note = { ...a, table: [['a'], ['b', 'c']], corners: 'x', width: 'y', loose: true, marks: { title: [{}] } }
+    const { notes: [read] } = readBoard({ notes: [note], links: [] })
+    expect(read).toMatchObject({ id: a.id, table: undefined, corners: undefined, width: undefined, loose: undefined })
+  })
+  it('a tabela solta alarga com as colunas', () => {
+    const table = newLoose(0, 0, { table: [['a', 'b']] })
+    expect(setTable(addNote(emptyBoard, table), table.id, [['a', 'b', 'c']]).notes[0].width).toBe(570)
+  })
+})
+
+describe('encontrar', () => {
+  const at = (x: number, text: string) => ({ ...newNote(x, 0), text })
+  const notes = [at(0, 'Férias\nLisboa'), at(9000, 'Compras'), at(9200, 'Lisboa'), at(9400, 'Pão')]
+  const board = { notes, links: [] }
+  it('ignora acentos e põe os títulos primeiro', () => {
+    expect(search(board, 'ferias')).toEqual([notes[0]])
+    expect(search(board, 'lisboa')).toEqual([notes[2], notes[0]])
+  })
+  it('acha a zona com mais notas', () => {
+    expect(crowd(board)).toEqual(notes.slice(1).map((n) => n.id))
+    expect(crowd(emptyBoard)).toEqual([])
   })
 })

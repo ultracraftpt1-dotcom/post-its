@@ -1,48 +1,57 @@
 import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-  type RefObject,
+  createContext, useContext, useRef, useState, type ReactNode, type RefObject,
 } from 'react'
 import {
-  Handle,
-  NodeToolbar,
-  Position,
-  useConnection,
-  type Node,
-  type NodeProps,
+  Handle, NodeToolbar, Position, useConnection, type Node, type NodeProps,
 } from '@xyflow/react'
-import { CloseIcon, ImageIcon, TrashIcon } from './icons'
+import { Player } from './audio'
+import { CornerPanel } from './CornerPanel'
+import {
+  AudioIcon, BoldIcon, CloseIcon, CornersIcon, DashedIcon, ImageIcon, ItalicIcon, StrikeIcon,
+  TableIcon, TrashIcon, UnderlineIcon,
+} from './icons'
 import { useImage } from './images'
-import { COLORS, SHAPES, type Color, type Note, type NoteImage, type Shape } from './model'
+import { MARKS, type MarkType } from './marks'
+import {
+  clampHeight, clampWidth, COLORS, emptyTable, NOTE_HEIGHT, NOTE_WIDTH, SHAPES, type Box,
+  type Color, type Link, type Look, type Note, type NoteImage, type Shape, type TextMarks,
+} from './model'
 import { useVanish } from './motion'
 import { PaperShape, ShapeIcon } from './PaperShape'
 import { Pin } from './Pin'
+import { Resize, type Side } from './Resize'
+import { NoteEditor, RichText, split, toggleWhole, wholeMarks } from './RichText'
+import { TableEditor, TableView } from './Table'
 import { isTouch } from './touch'
 
 export type NoteNodeType = Node<
-  { text: string; color: Color; shape: Shape; images: NoteImage[]; editing: boolean },
+  { note: Note; editing: boolean; /** Célula em que se carregou. */ cell?: [number, number] },
   'note'
 >
 
 export const NoteActions = createContext<{
   /** Se o que aparece ou desaparece agora deve ser animado. */
   animated: RefObject<boolean>
-  setText: (id: string, text: string) => void
-  setLook: (id: string, look: Partial<Pick<Note, 'color' | 'shape'>>) => void
+  /** `typing` junta as letras seguidas num só passo do histórico. */
+  setText: (id: string, text: string, marks: TextMarks | undefined, typing: boolean) => void
+  setLook: (id: string, look: Look) => void
+  setTable: (id: string, table: string[][] | undefined, typing: boolean) => void
+  /** Os passos do mesmo gesto contam como um só no histórico. */
+  setBox: (id: string, box: Partial<Box>, gesture?: string) => void
+  setImageSize: (id: string, imageId: string, size: number, gesture: string) => void
+  setLink: (id: string, look: Pick<Link, 'color' | 'line'>) => void
   remove: (id: string) => void
   pickImages: (id: string) => void
+  pickAudio: (id: string) => void
   removeImage: (id: string, imageId: string) => void
+  removeAudio: (id: string, audioId: string) => void
+  startEditing: (id: string, cell?: [number, number]) => void
   stopEditing: (id: string) => void
 }>(null!)
 
 // Sem ponto em cima, que é o lugar do pionés.
 const sides = [Position.Right, Position.Bottom, Position.Left]
-const colorNames: Record<Color, string> = {
+export const colorNames: Record<Color, string> = {
   orange: 'Laranja',
   blue: 'Azul',
   purple: 'Roxo',
@@ -57,6 +66,14 @@ const shapeNames: Record<Shape, string> = {
   pebble: 'Seixo',
 }
 
+const markTools: Record<MarkType, [name: string, icon: () => ReactNode]> = {
+  b: ['Negrito', BoldIcon],
+  i: ['Itálico', ItalicIcon],
+  u: ['Sublinhado', UnderlineIcon],
+  d: ['Sublinhado tracejado', DashedIcon],
+  s: ['Riscado', StrikeIcon],
+}
+
 function hashOf(id: string): number {
   let hash = 0
   for (const c of id) hash = (hash * 31 + c.charCodeAt(0)) | 0
@@ -69,83 +86,8 @@ function tilt(hash: number): number {
   return hash & 1 ? angle : -angle
 }
 
-/** A primeira linha é o título; o resto é o texto. */
-function split(text: string): [string, string] {
-  const i = text.indexOf('\n')
-  return i < 0 ? [text, ''] : [text.slice(0, i), text.slice(i + 1)]
-}
-
-const caretTo = (el: HTMLTextAreaElement, at: number) => {
-  // O quadro já se move para mostrar a nota; o Safari não deve saltar também.
-  el.focus({ preventScroll: true })
-  el.setSelectionRange(at, at)
-}
-
-function NoteEditor({ id, text }: { id: string; text: string }) {
-  const { setText, stopEditing } = useContext(NoteActions)
-  // Rascunho local: o texto do quadro chega um render mais tarde e, se fosse
-  // ele a controlar os campos, perdiam-se letras ao escrever depressa.
-  const [draft, setDraft] = useState(text)
-  const [title, body] = split(draft)
-  const titleInput = useRef<HTMLTextAreaElement>(null)
-  const bodyInput = useRef<HTMLTextAreaElement>(null)
-
-  useEffect(() => {
-    const el = bodyInput.current!.value ? bodyInput.current! : titleInput.current!
-    caretTo(el, el.value.length)
-  }, [])
-
-  const change = (newTitle: string, newBody: string) => {
-    const next = newBody ? `${newTitle}\n${newBody}` : newTitle
-    setDraft(next)
-    setText(id, next)
-  }
-
-  const onTitleKey = (e: KeyboardEvent) => {
-    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
-    e.preventDefault()
-    caretTo(bodyInput.current!, 0)
-  }
-  const onBodyKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key !== 'Backspace' || e.currentTarget.value) return
-    e.preventDefault()
-    caretTo(titleInput.current!, title.length)
-  }
-
-  return (
-    <div
-      className="note-fields nodrag nopan"
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && stopEditing(id)}
-      onKeyDown={(e) => e.key === 'Escape' && stopEditing(id)}
-    >
-      <div className="note-title field" data-value={title}>
-        <textarea
-          ref={titleInput}
-          rows={1}
-          aria-label="Título"
-          placeholder="Título"
-          value={title}
-          onChange={(e) => change(e.target.value, body)}
-          onKeyDown={onTitleKey}
-        />
-      </div>
-      <div className="note-body field" data-value={body}>
-        <textarea
-          ref={bodyInput}
-          rows={1}
-          aria-label="Texto"
-          placeholder="Desenvolve a ideia"
-          value={body}
-          onChange={(e) => change(title, e.target.value)}
-          onKeyDown={onBodyKey}
-        />
-      </div>
-    </div>
-  )
-}
-
 /** Existe só para a barra sair com animação quando o React a retira. */
-function Tools({ children }: { children: ReactNode }) {
+function Tools({ compact, children }: { compact: boolean; children: ReactNode }) {
   const { animated } = useContext(NoteActions)
   const ref = useRef<HTMLDivElement>(null)
   useVanish(ref, animated, (el) => el.parentElement)
@@ -153,9 +95,10 @@ function Tools({ children }: { children: ReactNode }) {
     <div
       ref={ref}
       role="toolbar"
+      data-compact={compact || undefined}
       aria-label="Post-it"
       // Sem isto, clicar numa cor tirava o cursor do texto.
-      onMouseDown={(e) => e.preventDefault()}
+      onMouseDown={(e) => !(e.target instanceof HTMLInputElement) && e.preventDefault()}
       // Senão, contava como um toque na nota e abria a escrita.
       onClick={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
@@ -165,19 +108,30 @@ function Tools({ children }: { children: ReactNode }) {
   )
 }
 
-function Picture({ image, onRemove }: { image: NoteImage; onRemove?: () => void }) {
+function Picture({ image, onResize, onRemove }: {
+  image: NoteImage
+  onResize?: (size: number, gesture: string) => void
+  onRemove?: () => void
+}) {
   const data = useImage(image.id)
   const { animated } = useContext(NoteActions)
   const [appear] = useState(() => animated.current)
+  const element = useRef<HTMLDivElement>(null)
+  const percent = (image.size ?? 1) * 100
   return (
     <div
+      ref={element}
       className={`picture${appear ? ' appear' : ''}`}
-      style={{ aspectRatio: `${image.width} / ${image.height}` }}
+      style={{
+        aspectRatio: `${image.width} / ${image.height}`,
+        // Desconta o espaço entre imagens, para duas metades caberem lado a lado.
+        width: `calc(${percent}% - ${8 * (1 - percent / 100)}px)`,
+      }}
     >
       {data && <img src={data} alt="" draggable={false} />}
       {onRemove && (
         <button
-          className="nodrag nopan"
+          className="picture-remove nodrag nopan"
           aria-label="Retirar imagem"
           title="Retirar imagem"
           onMouseDown={(e) => e.preventDefault()}
@@ -189,22 +143,108 @@ function Picture({ image, onRemove }: { image: NoteImage; onRemove?: () => void 
           <CloseIcon />
         </button>
       )}
+      {onResize && (
+        <Resize
+          x={1}
+          y={1}
+          label="Mudar o tamanho da imagem"
+          onReset={() => onResize(1, crypto.randomUUID())}
+          onStart={() => {
+            const gesture = crypto.randomUUID()
+            const width = element.current!.offsetWidth
+            const full = element.current!.parentElement!.clientWidth
+            return (dx, dy) => {
+              const wider = Math.abs(dx) > Math.abs(dy) ? dx : (dy * image.width) / image.height
+              onResize(Math.min(1, Math.max(0.2, (width + wider) / full)), gesture)
+            }
+          }}
+        />
+      )}
     </div>
   )
 }
 
+/** Pegas nos cantos. As imagens soltas mantêm a proporção. */
+function ResizeCorners({ note, element }: { note: Note; element: RefObject<HTMLDivElement | null> }) {
+  const { setBox } = useContext(NoteActions)
+  const image = note.loose ? note.images[0] : undefined
+  // Nas outras, a altura depende do texto: só se puxa por baixo.
+  const corners: [Side, Side][] = image ? [[-1, -1], [1, -1], [-1, 1], [1, 1]] : [[-1, 1], [1, 1]]
+  const flexible = !note.loose || Boolean(note.table)
+
+  const start = (sx: Side, sy: Side) => () => {
+    const gesture = crypto.randomUUID()
+    const { x, y } = note
+    const width = note.width ?? NOTE_WIDTH
+    const height = element.current!.offsetHeight
+    return (dx: number, dy: number) => {
+      if (image) {
+        const ratio = image.width / image.height
+        const next = clampWidth(width + (sx * dx + (sy * dy) / ratio) / (1 + 1 / ratio ** 2))
+        const grown = next - width
+        setBox(note.id, {
+          width: next,
+          x: sx < 0 ? x - grown : x,
+          y: sy < 0 ? y - grown / ratio : y,
+        }, gesture)
+        return
+      }
+      const next = clampWidth(width + sx * dx)
+      setBox(note.id, {
+        width: next,
+        x: sx < 0 ? x + width - next : x,
+        // Puxar só para o lado não prende a altura.
+        height: flexible && Math.abs(dy) > 5 ? clampHeight(height + dy) : note.height,
+      }, gesture)
+    }
+  }
+
+  return corners.map(([x, y]) => (
+    <Resize
+      key={`${x}${y}`}
+      x={x}
+      y={y}
+      label="Mudar o tamanho"
+      onStart={start(x, y)}
+      onReset={note.loose ? undefined : () => setBox(note.id, { width: undefined, height: undefined })}
+    />
+  ))
+}
+
 export function NoteNode({ id, data, selected, dragging, width, height }: NodeProps<NoteNodeType>) {
-  const { animated, setLook, remove, pickImages, removeImage } = useContext(NoteActions)
+  const {
+    animated, setLook, setText, setTable, setImageSize, remove, pickImages, pickAudio, removeImage,
+    removeAudio, startEditing, stopEditing,
+  } = useContext(NoteActions)
   const [appear, setAppear] = useState(() => animated.current)
   const element = useRef<HTMLDivElement>(null)
   useVanish(element, animated, (el) => el.closest<HTMLElement>('.react-flow__node'))
   const connecting = useConnection((c) => c.inProgress)
-  const { text, color, shape, images, editing } = data
+  const { note, editing, cell } = data
+  const { text, marks, color, shape, images, audios, table, corners, loose } = note
   const hash = hashOf(id)
   const [firstShape] = useState(shape)
   const [reshaped, setReshaped] = useState(false)
   if (shape !== firstShape && !reshaped) setReshaped(true)
-  const [title, body] = split(text)
+  const { title, body } = split(text)
+  const format = useRef<((type: MarkType) => void) | null>(null)
+  const [cursorMarks, setCursorMarks] = useState<MarkType[]>([])
+  const [cornersOpen, setCornersOpen] = useState(false)
+  if (cornersOpen && (!selected || editing)) setCornersOpen(false)
+  const activeMarks = editing ? cursorMarks : wholeMarks(text, marks)
+  const plainLoose = loose && images.length > 0
+
+  const tableContent = table && (editing ? (
+    <TableEditor
+      rows={table}
+      height={loose ? note.height : undefined}
+      focus={cell ?? (loose ? [0, 0] : undefined)}
+      onChange={(rows, typing) => setTable(id, rows, typing)}
+      onRemove={loose ? undefined : () => setTable(id, undefined, false)}
+    />
+  ) : (
+    <TableView rows={table} height={loose ? note.height : undefined} />
+  ))
 
   return (
     <>
@@ -214,94 +254,180 @@ export function NoteNode({ id, data, selected, dragging, width, height }: NodePr
         offset={18}
         isVisible={dragging || connecting ? false : editing || undefined}
       >
-        <Tools>
-          {COLORS.map((c) => (
-            <button
-              key={c}
-              className="swatch"
-              data-color={c}
-              aria-label={colorNames[c]}
-              title={colorNames[c]}
-              aria-pressed={c === color}
-              onClick={() => setLook(id, { color: c })}
+        <Tools compact={editing && !loose && isTouch()}>
+          {!plainLoose && (
+            <div className="group colors">
+              {COLORS.map((c) => (
+                <button
+                  key={c}
+                  className="swatch"
+                  data-color={c}
+                  aria-label={colorNames[c]}
+                  title={colorNames[c]}
+                  aria-pressed={c === color}
+                  onClick={() => setLook(id, { color: c })}
+                />
+              ))}
+            </div>
+          )}
+          {!loose && (
+            <>
+              <div className="group shapes">
+                {SHAPES.map((s) => (
+                  <button
+                    key={s}
+                    className="shape"
+                    aria-label={shapeNames[s]}
+                    title={shapeNames[s]}
+                    aria-pressed={s === shape && !(s === 'folded' && corners)}
+                    onClick={() => setLook(id, { shape: s, corners: undefined })}
+                  >
+                    <ShapeIcon shape={s} />
+                  </button>
+                ))}
+                <button
+                  className="shape"
+                  aria-label="Modificar cantos"
+                  title="Modificar cantos"
+                  aria-expanded={cornersOpen}
+                  aria-pressed={cornersOpen || (shape === 'folded' && Boolean(corners))}
+                  onClick={() => {
+                    stopEditing(id)
+                    setCornersOpen(!cornersOpen || editing)
+                  }}
+                >
+                  <CornersIcon />
+                </button>
+              </div>
+              <span className="row" />
+              <div className="group marks">
+                {MARKS.map((type) => {
+                  const [name, Icon] = markTools[type]
+                  return (
+                    <button
+                      key={type}
+                      className="shape"
+                      aria-label={name}
+                      title={name}
+                      aria-pressed={activeMarks.includes(type)}
+                      disabled={!editing && !text}
+                      onClick={() =>
+                        editing
+                          ? format.current?.(type)
+                          : setText(id, text, toggleWhole(text, marks, type), false)
+                      }
+                    >
+                      <Icon />
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="group inserts">
+                <button className="tool" aria-label="Adicionar imagem" title="Adicionar imagem" onClick={() => pickImages(id)}><ImageIcon /></button>
+                <button className="tool" aria-label="Adicionar áudio" title="Adicionar áudio" onClick={() => pickAudio(id)}><AudioIcon /></button>
+                <button
+                  className="tool"
+                  aria-label="Adicionar tabela"
+                  title="Adicionar tabela"
+                  disabled={Boolean(table)}
+                  onClick={() => {
+                    setTable(id, emptyTable(), false)
+                    startEditing(id, [0, 0])
+                  }}
+                >
+                  <TableIcon />
+                </button>
+              </div>
+            </>
+          )}
+          <div className="group last">
+            <button className="tool trash" aria-label={loose ? 'Apagar' : 'Apagar post-it'} title="Apagar" onClick={() => remove(id)}><TrashIcon /></button>
+          </div>
+          {cornersOpen && (
+            <CornerPanel
+              corners={shape === 'folded' ? corners : undefined}
+              onChange={(next) => setLook(id, { shape: 'folded', corners: next })}
             />
-          ))}
-          <span className="divider" />
-          {SHAPES.map((s) => (
-            <button
-              key={s}
-              className="shape"
-              aria-label={shapeNames[s]}
-              title={shapeNames[s]}
-              aria-pressed={s === shape}
-              onClick={() => setLook(id, { shape: s })}
-            >
-              <ShapeIcon shape={s} />
-            </button>
-          ))}
-          <span className="divider" />
-          <button
-            className="tool"
-            aria-label="Adicionar imagem"
-            title="Adicionar imagem"
-            onClick={() => pickImages(id)}
-          >
-            <ImageIcon />
-          </button>
-          <button
-            className="tool trash"
-            aria-label="Apagar post-it"
-            title="Apagar"
-            onClick={() => remove(id)}
-          >
-            <TrashIcon />
-          </button>
+          )}
         </Tools>
       </NodeToolbar>
       <div
         ref={element}
-        className={`note${connecting ? ' connecting' : ''}${appear ? ' appear' : ''}`}
+        className={`note${connecting ? ' connecting' : ''}${appear ? ' appear' : ''}${loose ? ' loose' : ''}`}
         data-color={color}
-        data-shape={shape}
-        style={{ rotate: editing ? '0deg' : `${tilt(hash)}deg` }}
+        data-shape={loose ? undefined : shape}
+        style={{ width: note.width, rotate: editing || loose ? '0deg' : `${tilt(hash)}deg` }}
       >
         <div
           className="note-content"
+          style={{ minHeight: loose ? undefined : note.height }}
           onAnimationEnd={(e) => e.target === e.currentTarget && setAppear(false)}
+          onBlur={(e) => editing && !e.currentTarget.contains(e.relatedTarget) && stopEditing(id)}
+          onKeyDown={(e) => e.key === 'Escape' && stopEditing(id)}
         >
-          <PaperShape
-            key={shape}
-            reshape={reshaped}
-            shape={shape}
-            width={width ?? 240}
-            height={height ?? 172}
-            seed={hash}
-          />
-          <Pin />
-          {editing ? (
-            <NoteEditor id={id} text={text} />
-          ) : (
-            <div className="note-fields">
-              {title && <div className="note-title">{title}</div>}
-              {body && <div className="note-body">{body}</div>}
-              {!text && !images.length && (
-                <div className="note-body">
-                  {isTouch() ? 'Toca para escrever' : 'Duplo clique para escrever'}
+          {!loose && (
+            <>
+              <PaperShape
+                key={shape}
+                reshape={reshaped}
+                shape={shape}
+                width={note.width ?? width ?? NOTE_WIDTH}
+                height={height ?? NOTE_HEIGHT}
+                seed={hash}
+                corners={corners}
+              />
+              <Pin />
+              {editing ? (
+                <NoteEditor
+                  text={text}
+                  marks={marks}
+                  focus={!cell}
+                  format={format}
+                  onActive={setCursorMarks}
+                  onChange={(next, nextMarks, typing) => setText(id, next, nextMarks, typing)}
+                />
+              ) : (
+                <div className="note-fields">
+                  {title && <div className="note-title"><RichText text={title} marks={marks?.title} /></div>}
+                  {body && <div className="note-body"><RichText text={body} marks={marks?.body} /></div>}
+                  {!text && !images.length && !audios.length && !table && (
+                    <div className="note-body">
+                      {isTouch() ? 'Toca para escrever' : 'Duplo clique para escrever'}
+                    </div>
+                  )}
                 </div>
               )}
+            </>
+          )}
+          {tableContent}
+          {images.length > 0 && (
+            <div className="pictures">
+              {images.map((image) => (
+                <Picture
+                  key={image.id}
+                  image={image}
+                  onResize={
+                    selected && !loose
+                      ? (size, gesture) => setImageSize(id, image.id, size, gesture)
+                      : undefined
+                  }
+                  onRemove={selected && !loose ? () => removeImage(id, image.id) : undefined}
+                />
+              ))}
             </div>
           )}
-          {images.map((image) => (
-            <Picture
-              key={image.id}
-              image={image}
-              onRemove={selected ? () => removeImage(id, image.id) : undefined}
+          {audios.map((audio) => (
+            <Player
+              key={audio.id}
+              audio={audio}
+              onRemove={selected && !loose ? () => removeAudio(id, audio.id) : undefined}
             />
           ))}
         </div>
         {sides.map((side) => (
           <Handle key={side} id={side} type="source" position={side} />
         ))}
+        {selected && !dragging && !connecting && <ResizeCorners note={note} element={element} />}
       </div>
     </>
   )

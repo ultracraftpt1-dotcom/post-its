@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import '@xyflow/react/dist/style.css'
 import './style.css'
 import { App } from './App'
-import { cleanImages, loadFolders } from './storage'
+import { cleanMedia, loadFolders } from './storage'
 
 // Sem isto, o Safari do iPhone não aplica :active aos toques.
 document.addEventListener('touchstart', () => {}, { passive: true })
@@ -12,7 +12,7 @@ const root = createRoot(document.getElementById('root')!)
 
 loadFolders().then(
   (folders) => {
-    void cleanImages(folders).catch(() => {})
+    void cleanMedia(folders).catch(() => {})
     root.render(<StrictMode><App initial={folders} /></StrictMode>)
   },
   (e) =>

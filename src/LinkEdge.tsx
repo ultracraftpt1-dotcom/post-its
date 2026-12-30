@@ -3,10 +3,19 @@ import {
   EdgeLabelRenderer,
   useInternalNode,
   useReactFlow,
+  useViewport,
   type ConnectionLineComponentProps,
+  type Edge,
   type EdgeProps,
 } from '@xyflow/react'
-import { CloseIcon } from './icons'
+import { useContext } from 'react'
+import { CloseIcon, lineIcons } from './icons'
+import { COLORS, LINES, type Color, type Line } from './model'
+import { colorNames, NoteActions } from './NoteNode'
+
+export type LinkEdgeType = Edge<{ color?: Color; line?: Line }, 'link'>
+
+const lineNames: Record<Line, string> = { dashed: 'Tracejada', solid: 'Contínua', dotted: 'Pontilhada' }
 
 interface Point {
   x: number
@@ -32,34 +41,76 @@ function useCenter(id: string): Point | null {
   return { x: x + (node.measured.width ?? 0) / 2, y: y + (node.measured.height ?? 0) / 2 }
 }
 
-/** Linha entre os centros; as notas ficam por cima e tapam as pontas. */
-export function LinkEdge({ id, source, target, selected }: EdgeProps) {
+/** Cor, traço e apagar, a meio da ligação escolhida. */
+function LinkTools({ id, at, color, line = 'dashed' }: { id: string; at: Point; color?: Color; line?: Line }) {
   const { deleteElements } = useReactFlow()
+  const { setLink } = useContext(NoteActions)
+  const { zoom } = useViewport()
+  return (
+    <div
+      className="link-tools-at nodrag nopan"
+      // Desfaz o zoom do quadro, para os botões terem sempre o mesmo tamanho.
+      style={{ transform: `translate(${at.x}px, ${at.y}px) scale(${1 / zoom}) translate(-50%, -50%)` }}
+    >
+      <div className="link-tools" role="toolbar" aria-label="Ligação">
+        <div className="group">
+          {[undefined, ...COLORS].map((c) => (
+            <button
+              key={c ?? 'none'}
+              className="swatch"
+              data-color={c}
+              aria-label={c ? colorNames[c] : 'Cinzento'}
+              title={c ? colorNames[c] : 'Cinzento'}
+              aria-pressed={c === color}
+              onClick={() => setLink(id, { color: c })}
+            />
+          ))}
+        </div>
+        <div className="group">
+          {LINES.map((l) => {
+            const Icon = lineIcons[l]
+            return (
+              <button
+                key={l}
+                className="shape"
+                aria-label={lineNames[l]}
+                title={lineNames[l]}
+                aria-pressed={l === line}
+                onClick={() => setLink(id, { line: l })}
+              >
+                <Icon />
+              </button>
+            )
+          })}
+          <button
+            className="tool link-remove"
+            aria-label="Apagar ligação"
+            title="Apagar ligação"
+            onClick={() => void deleteElements({ edges: [{ id }] })}
+          >
+            <CloseIcon />
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Linha entre os centros; as notas ficam por cima e tapam as pontas. */
+export function LinkEdge({ id, source, target, selected, data }: EdgeProps<LinkEdgeType>) {
   const a = useCenter(source)
   const b = useCenter(target)
   if (!a || !b) return null
   const { path, middle } = arc(a, b)
   return (
-    <>
+    <g data-color={data?.color} data-line={data?.line}>
       <BaseEdge id={id} path={path} interactionWidth={24} />
       {selected && (
         <EdgeLabelRenderer>
-          <div
-            className="link-remove-at nodrag nopan"
-            style={{ transform: `translate(-50%, -50%) translate(${middle.x}px, ${middle.y}px)` }}
-          >
-            <button
-              className="link-remove"
-              aria-label="Apagar ligação"
-              title="Apagar ligação"
-              onClick={() => void deleteElements({ edges: [{ id }] })}
-            >
-              <CloseIcon />
-            </button>
-          </div>
+          <LinkTools id={id} at={middle} {...data} />
         </EdgeLabelRenderer>
       )}
-    </>
+    </g>
   )
 }
 
