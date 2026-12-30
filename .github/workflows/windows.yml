@@ -1,39 +1,26 @@
 name: App de Windows
 on:
   workflow_dispatch:
-  push:
-    paths: [src-tauri/**, .github/workflows/windows.yml]
 permissions:
-  contents: write
+  contents: read
 jobs:
   instalador:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/cache/restore@v4
-        id: cache
-        with: &cache
-          path: |
-            ~/.cargo/registry
-            src-tauri/target
-          key: windows-${{ hashFiles('src-tauri/Cargo.lock') }}
-      - run: npx -y @tauri-apps/cli@2.13.1 build
-      - uses: actions/cache/save@v4
-        if: steps.cache.outputs.cache-hit != 'true'
-        with: *cache
+      - run: mkdir -p src-tauri/target/release/bundle/nsis && cp entrega/*.exe src-tauri/target/release/bundle/nsis/ && sha256sum entrega/*.exe
+        shell: bash
       - name: Instalar, abrir e experimentar
         run: |
           mkdir prova
           npm install --prefix prova playwright-core@1.56.1
           node src-tauri/prova.cjs
         shell: bash
-      # Rascunho: só quem tem acesso ao repositório o vê.
-      - name: Guardar o instalador e as imagens
+      - uses: actions/upload-artifact@v4
         if: always()
-        run: |
-          gh release create "rascunho-$GITHUB_RUN_ID" --draft --title "Post-its para Windows" --notes "" \
-            src-tauri/target/release/bundle/nsis/*.exe prova/*.png
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
+        with:
+          name: Post-its para Windows
+          path: |
+            src-tauri/target/release/bundle/nsis/*.exe
+            prova/*.png

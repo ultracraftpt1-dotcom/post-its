@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { BoardView } from './BoardView'
 import { Home } from './Home'
 import { importFolders, type Board, type Folder } from './model'
+import { saveAudios } from './audio'
 import { transition } from './motion'
 import { deleteFolder, loadFolders, onExternalChange, saveBoard, saveFolder, saveImages } from './storage'
 
@@ -120,8 +121,9 @@ export function App({ initial, loadError }: Props) {
 
   const importFile = async (file: File) => {
     try {
-      const { folders: imported, images } = importFolders(await file.text())
+      const { folders: imported, images, audios } = importFolders(await file.text())
       await saveImages(images)
+      await saveAudios(audios)
       transition('list', () => flushSync(() => setFolders((prev) => [...prev, ...imported])))
       track(
         (async () => {

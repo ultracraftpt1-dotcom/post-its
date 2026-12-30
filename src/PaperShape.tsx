@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import type { Shape } from './model'
+import type { Corners, Shape } from './model'
 
 type Point = [number, number]
 
@@ -32,6 +32,47 @@ function folded(w: number, h: number, seed: number): string {
     `Q${w / 2},${h - 5 + j(5)} 10,${h - 1} Q2,${h - 2} 2,${h - 10} ` +
     `Q${5 + j(6)},${h / 2} 1,12 Q1,4 9,${3 + j(1)}Z`
   )
+}
+
+/** Folha com cada canto à escolha: reto, redondo, dobrado ou cortado. */
+function sheet(w: number, h: number, seed: number, corners: Corners) {
+  const [left, top, right, bottom] = [2, 3, w - 2, h - 2]
+  // Percorre a folha no sentido do relógio: por onde se chega e se sai de cada canto.
+  const turns: { at: Point; into: Point; out: Point }[] = [
+    { at: [left, top], into: [0, -1], out: [1, 0] },
+    { at: [right, top], into: [1, 0], out: [0, 1] },
+    { at: [right, bottom], into: [0, 1], out: [-1, 0] },
+    { at: [left, bottom], into: [-1, 0], out: [0, -1] },
+  ]
+  const most = Math.min(right - left, bottom - top) / 2 - 4
+  const shaped = turns.map(({ at, into, out }, i) => {
+    const { style } = corners[i]
+    const size = style === 'square' ? 0 : Math.max(0, Math.min(corners[i].size, most))
+    /** Ponto recuado do canto, em cada um dos dois lados. */
+    const back = (a: number, b: number): Point => [
+      at[0] - into[0] * a * size + out[0] * b * size,
+      at[1] - into[1] * a * size + out[1] * b * size,
+    ]
+    const [start, end] = [back(1, 0), back(0, 1)]
+    const join = {
+      square: `L${at}`,
+      cut: `L${end}`,
+      fold: `Q${back(0.32, 0.32)} ${end}`,
+      round: `C${back(0.45, 0)} ${back(0, 0.45)} ${end}`,
+    }[style]
+    const flap = `M${start}Q${back(0.87, 0.47)} ${back(0.92, 0.87)}Q${back(0.45, 0.87)} ${end}Q${back(0.32, 0.32)} ${start}Z`
+    return { start, end, join, flap: style === 'fold' ? flap : '' }
+  })
+  let outline = `M${shaped[0].end}`
+  for (let i = 1; i <= 4; i++) {
+    const [from, to] = [shaped[i - 1].end, shaped[i % 4].start]
+    const { into } = turns[i % 4]
+    // A folha encurva um pouco para dentro, como à mão.
+    const bend = 1.5 + jitter(seed, i) * 2.5
+    const middle = [(from[0] + to[0]) / 2 - into[1] * bend, (from[1] + to[1]) / 2 + into[0] * bend]
+    outline += `Q${middle} ${to}${shaped[i % 4].join}`
+  }
+  return { outline: outline + 'Z', flaps: shaped.map((c) => c.flap).join('') }
 }
 
 /** Folha arrancada de um caderno: em baixo, a margem é irregular. */
@@ -121,19 +162,22 @@ interface Props {
   width: number
   height: number
   seed: number
+  corners?: Corners
   /** Anima a entrada, quando se troca de forma. */
   reshape: boolean
 }
 
-export const PaperShape = memo(function PaperShape({ shape, width: w, height: h, seed, reshape }: Props) {
-  const outline = outlines[shape](w, h, seed)
+export const PaperShape = memo(function PaperShape({ shape, width: w, height: h, seed, corners, reshape }: Props) {
+  const custom = shape === 'folded' && corners ? sheet(w, h, seed, corners) : null
+  const outline = custom?.outline ?? outlines[shape](w, h, seed)
   return (
     <svg className={`paper-shape${reshape ? ' reshape' : ''}`} width={w} height={h} aria-hidden="true">
       <path className="paper-fill" d={outline} />
       {/* Segundo traço, desencontrado, como quem passa a caneta duas vezes. */}
       <path className="ink-again" d={outline} transform={`rotate(${0.5 + jitter(seed, 9) * 0.2} ${w / 2} ${h / 2}) translate(.5 -.8)`} />
       <path className="ink" d={outline} />
-      {shape === 'folded' && (
+      {custom?.flaps && <path className="flap" d={custom.flaps} />}
+      {shape === 'folded' && !custom && (
         <path
           className="flap"
           d={`M${w - 1},${h - FOLD} Q${w - 18},${h - FOLD + 5} ${w - FOLD + 5},${h - FOLD + 3} Q${w - FOLD + 5},${h - 17} ${w - FOLD},${h - 2} Q${w - 12},${h - 12} ${w - 1},${h - FOLD}Z`}

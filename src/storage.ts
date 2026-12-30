@@ -1,7 +1,7 @@
 import { createStore, del, delMany, get, keys, set, setMany, update } from 'idb-keyval'
 import {
-  emptyBoard, imageIds, newFolder, readBoard, type Board, type Folder, type FolderInfo,
-  type ImageData,
+  audioIds, emptyBoard, imageIds, newFolder, readBoard, type Board, type Folder, type FolderInfo,
+  type MediaData,
 } from './model'
 
 // Único sítio que sabe onde os dados ficam guardados. A lista de pastas e cada
@@ -10,6 +10,7 @@ const FOLDERS = 'folders'
 const boardKey = (id: string) => `board:${id}`
 // As imagens ficam à parte, para não serem regravadas a cada letra que se escreve.
 const IMAGE = 'image:'
+const AUDIO = 'audio:'
 /** Quadro único de antes de haver pastas. Fica guardado, por segurança. */
 const OLD_BOARD = 'board'
 
@@ -60,20 +61,33 @@ export async function saveImage(id: string, data: string): Promise<void> {
   if (readable) await set(IMAGE + id, data, db())
 }
 
-export async function saveImages(images: ImageData): Promise<void> {
+export async function saveImages(images: MediaData): Promise<void> {
   if (!readable) return
   await setMany(Object.entries(images).map(([id, data]) => [IMAGE + id, data]), db())
 }
 
+export async function loadAudio(id: string): Promise<Blob | undefined> {
+  return get<Blob>(AUDIO + id, db())
+}
+
+export async function saveAudio(id: string, data: Blob): Promise<void> {
+  if (readable) await set(AUDIO + id, data, db())
+}
+
 /**
- * Apaga as imagens que já nenhuma nota usa. Só corre ao abrir a app, porque
- * até lá ainda se pode anular e a imagem tem de voltar.
+ * Apaga as imagens e os áudios que já nenhuma nota usa. Só corre ao abrir a
+ * app, porque até lá ainda se pode anular e têm de voltar.
  */
-export async function cleanImages(folders: Folder[]): Promise<void> {
+export async function cleanMedia(folders: Folder[]): Promise<void> {
   if (!readable) return
-  const used = new Set(folders.flatMap((f) => imageIds(f.board)).map((id) => IMAGE + id))
+  const boards = folders.map((f) => f.board)
+  const used = new Set([
+    ...boards.flatMap(imageIds).map((id) => IMAGE + id),
+    ...boards.flatMap(audioIds).map((id) => AUDIO + id),
+  ])
   const stored = await keys<string>(db())
-  await delMany(stored.filter((k) => k.startsWith(IMAGE) && !used.has(k)), db())
+  const isMedia = (k: string) => k.startsWith(IMAGE) || k.startsWith(AUDIO)
+  await delMany(stored.filter((k) => isMedia(k) && !used.has(k)), db())
 }
 
 async function updateFolders(change: (infos: FolderInfo[]) => FolderInfo[]): Promise<void> {

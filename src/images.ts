@@ -38,7 +38,7 @@ export async function storeImage(file: File): Promise<NoteImage> {
   })
   const id = crypto.randomUUID()
   await saveImage(id, data).catch(() => {
-    throw new Error('Não foi possível guardar a imagem. O telemóvel pode estar sem espaço.')
+    throw new Error('Não foi possível guardar a imagem. O aparelho pode estar sem espaço.')
   })
   cache.set(id, data)
   return { id, width, height }

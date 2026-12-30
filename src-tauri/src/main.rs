@@ -1,11 +1,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod offline;
+
 use tauri::webview::{Color, NewWindowResponse};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_window_state::StateFlags;
 
 /// A janela mostra a versão publicada, que o sw.js guarda para funcionar sem
-/// internet. Assim, o Windows e o telemóvel atualizam-se da mesma maneira.
+/// internet. Na primeira vez sem internet serve a cópia que vem no instalador
+/// (offline.rs). Assim, o Windows e o telemóvel atualizam-se da mesma maneira.
 /// Mudar este endereço faz perder o acesso às notas já guardadas.
 const APP: &str = "https://ultracraftpt1-dotcom.github.io/post-its/";
 
@@ -23,7 +27,7 @@ fn main() {
                 .build(),
         )
         .setup(|app| {
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(APP.parse()?))
+            let _window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(APP.parse()?))
                 .title("Post-its")
                 .inner_size(1100.0, 760.0)
                 .min_inner_size(380.0, 520.0)
@@ -34,6 +38,8 @@ fn main() {
                 .on_navigation(|url| url.as_str().starts_with(APP) || url.scheme() == "blob")
                 .on_new_window(|_, _| NewWindowResponse::Deny)
                 .build()?;
+            #[cfg(windows)]
+            offline::enable(&_window, app.path().resource_dir()?.join("site"))?;
             Ok(())
         })
         .run(tauri::generate_context!())
